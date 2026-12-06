@@ -1,3 +1,5 @@
+
+
 function verifyPasscode_(provided) {
   const expected = PropertiesService.getScriptProperties().getProperty('TEAM_PASSCODE');
   if (!expected) return true; // TEAM_PASSCODE未設定時は互換動作
@@ -267,57 +269,57 @@ function handleScoreSheetAnalyze_(data) {
   const mode = String(data.mode || 'paper');
   const prompt = (mode === 'pins')
     ? [
-        'この画像はボウリングのスコアシート（10本ピン図付きのアプリ画面・モニター画面等）です。',
-        '画像から読み取れる情報を以下のJSON形式のみで返してください。',
-        '{',
-        '  "center": "ボウリング場名（不明なら空文字）",',
-        '  "date": "YYYY-MM-DD形式の日付（不明なら空文字）",',
-        '  "player": "プレイヤー名（不明なら空文字）",',
-        '  "games": [',
-        '    {',
-        '      "reportedTotal": 合計スコア数値,',
-        '      "frames": [',
-        '        {',
-        '          "rolls": [1投目倒ピン数, 2投目倒ピン数],',
-        '          "leaves": [[1投目後に残ったピン番号の配列], [2投目後に残ったピン番号の配列]],',
-        '          "splits": [1投目スプリットならtrue, false]',
-        '        }',
-        '      ]',
-        '    }',
-        '  ]',
-        '}',
-        '重要ルール:',
-        '- framesは必ず1ゲームにつき10要素（1F〜10F）にする。',
-        '- ストライク(X)は10、ガター(-/G/F)は0、スペア(/)は「10 - 1投目」の数値に変換する（例: 9と/なら [9, 1]）。',
-        '- 1〜9Fでストライクのときは rolls:[10], leaves:[[]] の1要素のみ。',
-        '- 10Fは最大3要素（例: X,9,/ なら rolls:[10,9,1], leaves:[[],[10],[]]）。',
-        '- スプリット記号（丸囲み・赤字・Sマーク等）が付いている投球は splits を true にする。',
-        '- 各フレーム下の10本ピン逆三角形ドット図（上段7,8,9,10 / 2段目4,5,6 / 3段目2,3 / 最下段1）を読み取り、黒点=1投目残りカバー(leaves[0]のみ)、赤点=ミス残り(leaves[0]とleaves[1]両方)に入れる。ピン図が無ければ空配列[]。',
-        '- 出力前に各ゲームの印字合計点(reportedTotal)と各フレームの投球内容が一致するか検算する。'
-      ].join('\n')
+      'この画像はボウリングのスコアシート（10本ピン図付きのアプリ画面・モニター画面等）です。',
+      '画像から読み取れる情報を以下のJSON形式のみで返してください。',
+      '{',
+      '  "center": "ボウリング場名（不明なら空文字）",',
+      '  "date": "YYYY-MM-DD形式の日付（不明なら空文字）",',
+      '  "player": "プレイヤー名（不明なら空文字）",',
+      '  "games": [',
+      '    {',
+      '      "reportedTotal": 合計スコア数値,',
+      '      "frames": [',
+      '        {',
+      '          "rolls": [1投目倒ピン数, 2投目倒ピン数],',
+      '          "leaves": [[1投目後に残ったピン番号の配列], [2投目後に残ったピン番号の配列]],',
+      '          "splits": [1投目スプリットならtrue, false]',
+      '        }',
+      '      ]',
+      '    }',
+      '  ]',
+      '}',
+      '重要ルール:',
+      '- framesは必ず1ゲームにつき10要素（1F〜10F）にする。',
+      '- ストライク(X)は10、ガター(-/G/F)は0、スペア(/)は「10 - 1投目」の数値に変換する（例: 9と/なら [9, 1]）。',
+      '- 1〜9Fでストライクのときは rolls:[10], leaves:[[]] の1要素のみ。',
+      '- 10Fは最大3要素（例: X,9,/ なら rolls:[10,9,1], leaves:[[],[10],[]]）。',
+      '- スプリット記号（丸囲み・赤字・Sマーク等）が付いている投球は splits を true にする。',
+      '- 各フレーム下の10本ピン逆三角形ドット図（上段7,8,9,10 / 2段目4,5,6 / 3段目2,3 / 最下段1）を読み取り、黒点=1投目残りカバー(leaves[0]のみ)、赤点=ミス残り(leaves[0]とleaves[1]両方)に入れる。ピン図が無ければ空配列[]。',
+      '- 出力前に各ゲームの印字合計点(reportedTotal)と各フレームの投球内容が一致するか検算する。'
+    ].join('\n')
     : [
-        'この画像はボウリング場の紙のスコアシート（レシート・印刷用紙）です。1人分の全ゲームを正確に読み取り、JSON形式のみで返してください。',
-        '{',
-        '  "center": "ボウリング場名（ロゴや印字から。不明なら空文字）",',
-        '  "date": "YYYY-MM-DD形式の日付（不明なら空文字）",',
-        '  "player": "プレイヤー名（不明なら空文字）",',
-        '  "games": [',
-        '    {',
-        '      "reportedTotal": 合計スコア数値,',
-        '      "frames": [',
-        '        { "rolls": [1投目倒ピン数, 2投目倒ピン数], "splits": [1投目スプリットならtrue, false] }',
-        '      ]',
-        '    }',
-        '  ]',
-        '}',
-        '厳守ルール:',
-        '- framesは必ず1ゲームにつき10要素（1F〜10F）。leavesキーは不要。',
-        '- X(ストライク)=10、- / G / F(ガター・ファウル)=0、/(スペア)=「10 - 1投目」（例: 8,/ → [8, 2]）。',
-        '- 1〜9Fでストライクのときは rolls は [10] の1要素のみ。',
-        '- 10Fは最大3要素（例: X,9,/ → [10,9,1]、9,/,X → [9,1,10]、9,- → [9,0]）。',
-        '- スプリット記号（丸囲み・赤字・S・枠線等）は splits の該当位置を true。',
-        '- 紙シートに印字されている各フレームの累計点および最終合計点(reportedTotal)と矛盾しないように、1投ごとの数値を必ず検算してから出力すること。'
-      ].join('\n');
+      'この画像はボウリング場の紙のスコアシート（レシート・印刷用紙）です。1人分の全ゲームを正確に読み取り、JSON形式のみで返してください。',
+      '{',
+      '  "center": "ボウリング場名（ロゴや印字から。不明なら空文字）",',
+      '  "date": "YYYY-MM-DD形式の日付（不明なら空文字）",',
+      '  "player": "プレイヤー名（不明なら空文字）",',
+      '  "games": [',
+      '    {',
+      '      "reportedTotal": 合計スコア数値,',
+      '      "frames": [',
+      '        { "rolls": [1投目倒ピン数, 2投目倒ピン数], "splits": [1投目スプリットならtrue, false] }',
+      '      ]',
+      '    }',
+      '  ]',
+      '}',
+      '厳守ルール:',
+      '- framesは必ず1ゲームにつき10要素（1F〜10F）。leavesキーは不要。',
+      '- X(ストライク)=10、- / G / F(ガター・ファウル)=0、/(スペア)=「10 - 1投目」（例: 8,/ → [8, 2]）。',
+      '- 1〜9Fでストライクのときは rolls は [10] の1要素のみ。',
+      '- 10Fは最大3要素（例: X,9,/ → [10,9,1]、9,/,X → [9,1,10]、9,- → [9,0]）。',
+      '- スプリット記号（丸囲み・赤字・S・枠線等）は splits の該当位置を true。',
+      '- 紙シートに印字されている各フレームの累計点および最終合計点(reportedTotal)と矛盾しないように、1投ごとの数値を必ず検算してから出力すること。'
+    ].join('\n');
 
   const parsed = callGeminiJson_(apiKey, [
     { text: prompt },
@@ -547,7 +549,7 @@ function getOrCreateBallMasterSheet_(ss) {
   let sheet = ss.getSheetByName('ボール一覧');
   if (!sheet) {
     sheet = ss.insertSheet('ボール一覧');
-    sheet.appendRow(['発売日','メーカー','ボール名','カバーストック','コア','RG','ΔRG','マスバイアス差','表面仕上げ']);
+    sheet.appendRow(['発売日', 'メーカー', 'ボール名', 'カバーストック', 'コア', 'RG', 'ΔRG', 'マスバイアス差', '表面仕上げ']);
   }
   return sheet;
 }
@@ -556,7 +558,7 @@ function getOrCreateScoresSheet_(ss) {
   let sheet = ss.getSheetByName('Scores');
   if (!sheet) {
     sheet = ss.insertSheet('Scores');
-    sheet.appendRow(['timestamp','date','player','center','event','gamesCount','scratchTotal','hdcpPerGame','totalWithHdcp','average','strikeRate','spareRate','tenPinRate','splitRate','punchOutRate','highGame','condName','condType','condLength','condVolume','condRatio','condNote','condImageUrl','gamesJson']);
+    sheet.appendRow(['timestamp', 'date', 'player', 'center', 'event', 'gamesCount', 'scratchTotal', 'hdcpPerGame', 'totalWithHdcp', 'average', 'strikeRate', 'spareRate', 'tenPinRate', 'splitRate', 'punchOutRate', 'highGame', 'condName', 'condType', 'condLength', 'condVolume', 'condRatio', 'condNote', 'condImageUrl', 'gamesJson']);
   }
   return sheet;
 }
@@ -565,7 +567,7 @@ function getOrCreateConditionsSheet_(ss) {
   let sheet = ss.getSheetByName('Conditions');
   if (!sheet) {
     sheet = ss.insertSheet('Conditions');
-    sheet.appendRow(['timestamp','center','patternName','type','length','volume','ratio','note','imageUrl']);
+    sheet.appendRow(['timestamp', 'center', 'patternName', 'type', 'length', 'volume', 'ratio', 'note', 'imageUrl']);
   }
   return sheet;
 }
@@ -576,19 +578,22 @@ function handleSavePlayer_(ss, data) {
   if (!name) return jsonOut_({ status: 'error', message: 'プレイヤー名を入力してください' });
   const hdcp = Number(data.hdcp || 0);
   const ballsJson = typeof data.ballsJson === 'string' ? data.ballsJson : JSON.stringify(data.balls || []);
+  const reqStanceFoot = String(data.stanceFoot || '').trim();
   const now = new Date();
 
   const rows = sheet.getDataRange().getValues();
   let updated = false;
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]).trim() === name) {
-      sheet.getRange(i + 1, 2, 1, 3).setValues([[hdcp, ballsJson, now]]);
+      const existingFoot = String(rows[i][4] || '').trim() || '左足基準';
+      const nextFoot = reqStanceFoot || existingFoot;
+      sheet.getRange(i + 1, 2, 1, 4).setValues([[hdcp, ballsJson, now, nextFoot]]);
       updated = true;
       break;
     }
   }
   if (!updated) {
-    sheet.appendRow([name, hdcp, ballsJson, now]);
+    sheet.appendRow([name, hdcp, ballsJson, now, reqStanceFoot || '左足基準']);
   }
   return jsonOut_({
     status: 'ok',
@@ -602,7 +607,9 @@ function getOrCreatePlayersSheet_(ss) {
     sheet = ss.insertSheet('Players');
   }
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow(['player', 'hdcp', 'ballsJson', 'updatedAt']);
+    sheet.appendRow(['player', 'hdcp', 'ballsJson', 'updatedAt', 'stanceFoot']);
+  } else if (sheet.getLastColumn() < 5 || String(sheet.getRange(1, 5).getValue() || '').trim() !== 'stanceFoot') {
+    sheet.getRange(1, 5).setValue('stanceFoot');
   }
   if (sheet.getLastRow() === 1) {
     const defaultHoritaBalls = [
@@ -614,7 +621,7 @@ function getOrCreatePlayersSheet_(ss) {
       { name: 'マーヴェル・マックス・ワールド', brand: 'STORM', cover: 'Solid', core: 'Centripetal', rg: '2.48 / 0.050', finish: '#2000 Abralon' },
       { name: 'ノットウレタン', brand: 'HAMMER', cover: 'Urethane', core: 'LED', rg: '2.65 / 0.015', finish: '#1000 Abralon' }
     ];
-    sheet.appendRow(['堀田', 0, JSON.stringify(defaultHoritaBalls), new Date()]);
+    sheet.appendRow(['堀田', 0, JSON.stringify(defaultHoritaBalls), new Date(), '左足基準']);
   }
   return sheet;
 }
@@ -651,11 +658,11 @@ function getOrCreateCentersSheet_(ss) {
   let sheet = ss.getSheetByName('Centers');
   if (!sheet) {
     sheet = ss.insertSheet('Centers');
-    sheet.appendRow(['name','area','note']);
-    sheet.appendRow(['ラウンドワン尼崎','兵庫県尼崎市','']);
-    sheet.appendRow(['ボウルアロー松原店','大阪府松原市','']);
-    sheet.appendRow(['エックスボウル東大阪','大阪府東大阪市','']);
-    sheet.appendRow(['四條畷ボウル','大阪府四條畷市','']);
+    sheet.appendRow(['name', 'area', 'note']);
+    sheet.appendRow(['ラウンドワン尼崎', '兵庫県尼崎市', '']);
+    sheet.appendRow(['ボウルアロー松原店', '大阪府松原市', '']);
+    sheet.appendRow(['エックスボウル東大阪', '大阪府東大阪市', '']);
+    sheet.appendRow(['四條畷ボウル', '大阪府四條畷市', '']);
   }
   return sheet;
 }
@@ -723,66 +730,66 @@ function handleThrowingFormAnalyze_(ss, data) {
 
   const prompt = (analysisMode === 'ball')
     ? [
-        'あなたはプロボウリングコーチ兼ボールモーション解析アナリストです。',
-        '以下の画像は、プレイヤー「' + player + '」のボール中心の投球動画（総時間: ' + (videoDuration ? videoDuration.toFixed(2) + '秒' : '不明') + '）から時系列順に抽出した連続分解写真（' + frames.length + 'コマ）です。',
-        (frameTimestamps.length ? '各コマの経過秒数: ' + frameTimestamps.map((t, i) => '#' + (i + 1) + '=' + Number(t).toFixed(2) + 's').join(', ') : ''),
-        (note ? 'プレイヤーからの補足情報: ' + note : ''),
-        '各コマのボール位置（ファールライン〜矢印15ft〜ブレイクポイント〜ピン60ft）と経過秒数、ボールの模様・指穴・テープ・ロゴの回転変化から、スピード・おおよその回転数・アクシスチルト・アクシスローテーション・軌道特性を詳細推定し、以下のJSON形式のみで返してください。',
-        '{',
-        '  "style": "球質タイプ（例: スピードドミナント / マッチド（バランス型） / レブドミナント / ストローカー球質 / クランカー球質 等）",',
-        '  "hand": "回転方向・利き手（例: 右投げフック / 左投げフック / バックアップ 等）",',
-        '  "speedLevel": "推定球速（例: 約25〜27 km/h）",',
-        '  "revLevel": "推定回転数（例: 約320〜360 RPM）",',
-        '  "summary": "ボールの動き全体の特徴まとめ（スキッド・フッキング・バックエンドの強さ、80〜130文字）",',
-        '  "ballMetrics": {',
-        '    "speedKmh": "推定球速（例: 約25.5〜27.0 km/h ※リリース〜ピン到達時間から推定）",',
-        '    "rpmEstimate": "推定回転数（例: 約330〜370 RPM ※フレーム間の回転進みから推定）",',
-        '    "axisTiltDeg": "推定アクシスチルト（例: 約12°〜18° / 中チルト）",',
-        '    "axisRotationDeg": "推定アクシスローテーション（例: 約45°〜60°）",',
-        '    "papTendency": "PAP・トラックの傾向（例: 標準〜やや高めトラック / オイルリングの角度から推定）",',
-        '    "skidHookRoll": "スキッド・フック・ロールの移行評価（例: 40ft付近までスキッドし、奥で力強くロールアウト等）",',
-        '    "hookBoards": "おおよその曲がり幅（例: 約8〜12枚）",',
-        '    "entryAngle": "ポケット入射角・ピンアクション傾向（例: 入射角は適切でピン飛び良好 等）"',
-        '  },',
-        '  "checks": {',
-        '    "approach": "リリース直後のロフト・着床の安定性（40〜70文字）",',
-        '    "timing": "スキッド区間の伸びとオイル耐性の観察（40〜70文字）",',
-        '    "swing": "ミッドレーンでの立ち上がり（フック開始位置）評価（40〜70文字）",',
-        '    "release": "回転軸（チルト・ローテーション）の安定性評価（40〜70文字）",',
-        '    "finish": "バックエンドのキレとロールアウト有無の評価（40〜70文字）"',
-        '  },',
-        '  "strengths": ["ボールモーションの強み1", "ボールモーションの強み2"],',
-        '  "improvements": ["さらにピンアクション・再現性を高める課題1", "課題2"],',
-        '  "advice": "球速・回転数・チルトを踏まえた実践的な調整アドバイス（100〜150文字）",',
-        '  "ballRecommendation": "この球質（球速/RPM/チルト）に合うボール傾向・推奨ドリルレイアウトや表面番手の目安（80〜120文字）"',
-        '}',
-        '注意: 動画画質や角度で見えにくい数値は「約◯◯〜◯◯（推定）」のように誠実なレンジ表記でプロの視点から回答してください。'
-      ].filter(Boolean).join('\n')
+      'あなたはプロボウリングコーチ兼ボールモーション解析アナリストです。',
+      '以下の画像は、プレイヤー「' + player + '」のボール中心の投球動画（総時間: ' + (videoDuration ? videoDuration.toFixed(2) + '秒' : '不明') + '）から時系列順に抽出した連続分解写真（' + frames.length + 'コマ）です。',
+      (frameTimestamps.length ? '各コマの経過秒数: ' + frameTimestamps.map((t, i) => '#' + (i + 1) + '=' + Number(t).toFixed(2) + 's').join(', ') : ''),
+      (note ? 'プレイヤーからの補足情報: ' + note : ''),
+      '各コマのボール位置（ファールライン〜矢印15ft〜ブレイクポイント〜ピン60ft）と経過秒数、ボールの模様・指穴・テープ・ロゴの回転変化から、スピード・おおよその回転数・アクシスチルト・アクシスローテーション・軌道特性を詳細推定し、以下のJSON形式のみで返してください。',
+      '{',
+      '  "style": "球質タイプ（例: スピードドミナント / マッチド（バランス型） / レブドミナント / ストローカー球質 / クランカー球質 等）",',
+      '  "hand": "回転方向・利き手（例: 右投げフック / 左投げフック / バックアップ 等）",',
+      '  "speedLevel": "推定球速（例: 約25〜27 km/h）",',
+      '  "revLevel": "推定回転数（例: 約320〜360 RPM）",',
+      '  "summary": "ボールの動き全体の特徴まとめ（スキッド・フッキング・バックエンドの強さ、80〜130文字）",',
+      '  "ballMetrics": {',
+      '    "speedKmh": "推定球速（例: 約25.5〜27.0 km/h ※リリース〜ピン到達時間から推定）",',
+      '    "rpmEstimate": "推定回転数（例: 約330〜370 RPM ※フレーム間の回転進みから推定）",',
+      '    "axisTiltDeg": "推定アクシスチルト（例: 約12°〜18° / 中チルト）",',
+      '    "axisRotationDeg": "推定アクシスローテーション（例: 約45°〜60°）",',
+      '    "papTendency": "PAP・トラックの傾向（例: 標準〜やや高めトラック / オイルリングの角度から推定）",',
+      '    "skidHookRoll": "スキッド・フック・ロールの移行評価（例: 40ft付近までスキッドし、奥で力強くロールアウト等）",',
+      '    "hookBoards": "おおよその曲がり幅（例: 約8〜12枚）",',
+      '    "entryAngle": "ポケット入射角・ピンアクション傾向（例: 入射角は適切でピン飛び良好 等）"',
+      '  },',
+      '  "checks": {',
+      '    "approach": "リリース直後のロフト・着床の安定性（40〜70文字）",',
+      '    "timing": "スキッド区間の伸びとオイル耐性の観察（40〜70文字）",',
+      '    "swing": "ミッドレーンでの立ち上がり（フック開始位置）評価（40〜70文字）",',
+      '    "release": "回転軸（チルト・ローテーション）の安定性評価（40〜70文字）",',
+      '    "finish": "バックエンドのキレとロールアウト有無の評価（40〜70文字）"',
+      '  },',
+      '  "strengths": ["ボールモーションの強み1", "ボールモーションの強み2"],',
+      '  "improvements": ["さらにピンアクション・再現性を高める課題1", "課題2"],',
+      '  "advice": "球速・回転数・チルトを踏まえた実践的な調整アドバイス（100〜150文字）",',
+      '  "ballRecommendation": "この球質（球速/RPM/チルト）に合うボール傾向・推奨ドリルレイアウトや表面番手の目安（80〜120文字）"',
+      '}',
+      '注意: 動画画質や角度で見えにくい数値は「約◯◯〜◯◯（推定）」のように誠実なレンジ表記でプロの視点から回答してください。'
+    ].filter(Boolean).join('\n')
     : [
-        'あなたはプロボウリングコーチです。',
-        '以下の画像は、ボウリングプレイヤー「' + player + '」の投球動画から時系列順に抽出した連続分解写真（' + frames.length + 'コマ）です。',
-        (note ? 'プレイヤーからの補足情報: ' + note : ''),
-        '画像から読み取れるフォームの特徴・詳細データ・実践的なアドバイスを分析し、以下のJSON形式のみで返してください。',
-        '{',
-        '  "style": "投球タイプ（例: ストローカー / トゥイーナー / クランカー / 両手投げ（ツーハンド） / ローダウン 等）",',
-        '  "hand": "利き手・投げ方（例: 右投げ（片手） / 左投げ（片手） / 両手投げ（右） 等）",',
-        '  "speedLevel": "球速の傾向（例: 速め / やや速め / 標準 / ややゆったり）",',
-        '  "revLevel": "回転の傾向（例: 高回転 / やや高回転 / 中回転 / ナチュラル）",',
-        '  "summary": "このプレイヤーのフォーム全体の印象と特徴（日本語80〜130文字）",',
-        '  "checks": {',
-        '    "approach": "アプローチ・歩数・リズムの観察と評価（40〜70文字）",',
-        '    "timing": "プッシュアウェイ〜スイングのタイミング評価（40〜70文字）",',
-        '    "swing": "バックスイングの高さ・軌道・肩の開きの評価（40〜70文字）",',
-        '    "release": "リリース時の手首・前傾・ボールの転がり評価（40〜70文字）",',
-        '    "finish": "スライド・体幹バランス・フォロースルーの評価（40〜70文字）"',
-        '  },',
-        '  "strengths": ["良い点・強み1（簡潔に）", "良い点・強み2"],',
-        '  "improvements": ["伸びしろ・改善ポイント1（簡潔に）", "伸びしろ・改善ポイント2"],',
-        '  "advice": "次回の練習ですぐ意識できる実践的なワンポイントアドバイス（日本語100〜150文字）",',
-        '  "ballRecommendation": "この投球タイプに相性の良いボール傾向（カバー・コア・表面仕上げの目安、60〜100文字）"',
-        '}',
-        '注意: 画像から見えにくい項目がある場合も、写っている範囲から無理のない丁寧な表現でプロの視点からコメントしてください。'
-      ].filter(Boolean).join('\n');
+      'あなたはプロボウリングコーチです。',
+      '以下の画像は、ボウリングプレイヤー「' + player + '」の投球動画から時系列順に抽出した連続分解写真（' + frames.length + 'コマ）です。',
+      (note ? 'プレイヤーからの補足情報: ' + note : ''),
+      '画像から読み取れるフォームの特徴・詳細データ・実践的なアドバイスを分析し、以下のJSON形式のみで返してください。',
+      '{',
+      '  "style": "投球タイプ（例: ストローカー / トゥイーナー / クランカー / 両手投げ（ツーハンド） / ローダウン 等）",',
+      '  "hand": "利き手・投げ方（例: 右投げ（片手） / 左投げ（片手） / 両手投げ（右） 等）",',
+      '  "speedLevel": "球速の傾向（例: 速め / やや速め / 標準 / ややゆったり）",',
+      '  "revLevel": "回転の傾向（例: 高回転 / やや高回転 / 中回転 / ナチュラル）",',
+      '  "summary": "このプレイヤーのフォーム全体の印象と特徴（日本語80〜130文字）",',
+      '  "checks": {',
+      '    "approach": "アプローチ・歩数・リズムの観察と評価（40〜70文字）",',
+      '    "timing": "プッシュアウェイ〜スイングのタイミング評価（40〜70文字）",',
+      '    "swing": "バックスイングの高さ・軌道・肩の開きの評価（40〜70文字）",',
+      '    "release": "リリース時の手首・前傾・ボールの転がり評価（40〜70文字）",',
+      '    "finish": "スライド・体幹バランス・フォロースルーの評価（40〜70文字）"',
+      '  },',
+      '  "strengths": ["良い点・強み1（簡潔に）", "良い点・強み2"],',
+      '  "improvements": ["伸びしろ・改善ポイント1（簡潔に）", "伸びしろ・改善ポイント2"],',
+      '  "advice": "次回の練習ですぐ意識できる実践的なワンポイントアドバイス（日本語100〜150文字）",',
+      '  "ballRecommendation": "この投球タイプに相性の良いボール傾向（カバー・コア・表面仕上げの目安、60〜100文字）"',
+      '}',
+      '注意: 画像から見えにくい項目がある場合も、写っている範囲から無理のない丁寧な表現でプロの視点からコメントしてください。'
+    ].filter(Boolean).join('\n');
 
   const maxFrames = analysisMode === 'ball' ? 10 : 8;
   const parts = [{ text: prompt }];
@@ -952,7 +959,7 @@ function buildMonthlyPlayerSummaries_(allRecords, targetYm) {
     let strikes = 0, strikeChances = 0, spares = 0, spareChances = 0;
     let tenPinChances = 0, tenPinConverted = 0, splits = 0, firstRolls = 0;
     let nonStrikeWithLeaves = 0;
-    const pinLeaveCounts = { 1:0, 2:0, 3:0, 4:0, 5:0, 6:0, 7:0, 8:0, 9:0, 10:0 };
+    const pinLeaveCounts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0, 10: 0 };
     const ballStats = {};
     const condStats = {};
 
@@ -964,7 +971,7 @@ function buildMonthlyPlayerSummaries_(allRecords, targetYm) {
         if (Array.isArray(gs) && gs.length > 0 && gs[0] && Array.isArray(gs[0].frames)) {
           parsedGames = gs;
         }
-      } catch (e) {}
+      } catch (e) { }
 
       if (parsedGames.length > 0) {
         parsedGames.forEach(g => {

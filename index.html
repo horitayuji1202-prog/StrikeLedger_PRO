@@ -589,12 +589,12 @@
         </summary>
         <div style="margin-top:10px;">
           <div style="margin-bottom:8px;">
-            <label>使用ボール（マイボール一覧から選択）</label>
+            <label id="gameBallFrameLabel">使用ボール（1フレーム目 / マイボール一覧から選択）</label>
             <select id="gameBallSelect" onchange="updateGameMeta('ball', this.value)"></select>
           </div>
           <div class="grid-2">
             <div>
-              <label>立ち位置（左足基準・枚目）</label>
+              <label id="gameStanceLabel">立ち位置（左足基準・枚目）</label>
               <input type="text" id="gameStance" placeholder="例: 28枚目" oninput="updateGameMeta('stance', this.value)" />
             </div>
             <div>
@@ -1064,9 +1064,18 @@
       <label>プレイヤー名（ニックネーム可）</label>
       <input type="text" id="newPlayerName" placeholder="例: 田中 / 佐藤" />
     </div>
-    <div style="margin-bottom:12px;">
-      <label>デフォルトハンデ (1G)</label>
-      <input type="number" id="newPlayerHdcp" value="0" min="0" max="150" />
+    <div class="grid-2" style="margin-bottom:12px;">
+      <div>
+        <label>デフォルトハンデ (1G)</label>
+        <input type="number" id="newPlayerHdcp" value="0" min="0" max="150" />
+      </div>
+      <div>
+        <label>立ち位置の基準足</label>
+        <select id="newPlayerStanceFoot">
+          <option value="左足基準">左足基準</option>
+          <option value="右足基準">右足基準</option>
+        </select>
+      </div>
     </div>
     <button type="button" class="btn-primary" onclick="registerNewPlayer()">✅ 登録してこのプレイヤーに切り替え</button>
   </div>
@@ -1160,6 +1169,16 @@
 const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyb8KpDTj6yJ142MuK21_5UxSBV0t0iYe2ocXSttLrj1e7zIPYamnV24ZCfZK47iKwjIg/exec';
 
 const APP_CHANGELOG = [
+  {
+    version: 'v2.5',
+    date: '2026-12-06',
+    title: '選手別の立ち位置基準足設定＆フレーム毎のボール選択に対応',
+    items: [
+      '「👤 選手」プロフィール帳および選手新規登録で、プレイヤー毎に「左足基準 / 右足基準」を保存できるようになりました',
+      '基準足を登録しているプレイヤーを選択すると、スコア入力画面の立ち位置欄に「左足基準」「右足基準」が自動表示されます',
+      '使用ボールを1〜10Fのフレーム毎に切り替え・記録できるようになり、各フレーム下に使用ボール名も表示されます'
+    ]
+  },
   {
     version: 'v2.4',
     date: '2026-12-06',
@@ -1833,15 +1852,71 @@ function onSelectPlayer(name) {
   if (state.player) showToast('👤 ' + state.player + ' に切り替えました（マイボール ' + state.balls.length + '個）');
 }
 
+function getPlayerStanceFoot(playerName) {
+  const nm = String(playerName || state.player || '').trim();
+  if (!nm) return '左足基準';
+  const found = (state.players || []).find(p => String(p.player || '').trim() === nm);
+  const foot = found && String(found.stanceFoot || '').trim();
+  return (foot === '右足基準' || foot === '左足基準') ? foot : '左足基準';
+}
+
+function updateStanceFootLabel() {
+  const lbl = document.getElementById('gameStanceLabel');
+  if (!lbl) return;
+  const foot = getPlayerStanceFoot(state.player);
+  lbl.textContent = '立ち位置（' + foot + '・枚目）';
+}
+
+async function savePlayerStanceFoot(playerName, foot) {
+  const nm = String(playerName || '').trim();
+  if (!nm) return;
+  const nextFoot = (foot === '右足基準') ? '右足基準' : '左足基準';
+  const existing = (state.players || []).find(p => String(p.player || '').trim() === nm);
+  const hdcp = existing ? Number(existing.hdcp || 0) : 0;
+  const balls = existing ? parsePlayerBalls(existing) : (nm === state.player ? (state.balls || []) : []);
+
+  if (existing) existing.stanceFoot = nextFoot;
+  saveLocalState();
+  renderPlayerProfiles();
+  updateStanceFootLabel();
+  renderBallSelect();
+  showToast('👟 ' + nm + ' さんの基準足を「' + nextFoot + '」に保存中...');
+
+  try {
+    const json = await gasPost({
+      action: 'savePlayer',
+      player: nm,
+      hdcp: hdcp,
+      ballsJson: JSON.stringify(balls),
+      stanceFoot: nextFoot
+    });
+    if (json.status === 'ok' && json.players) {
+      state.players = json.players;
+      saveLocalState();
+      renderPlayerProfiles();
+      updateStanceFootLabel();
+      renderBallSelect();
+      showToast('✅ ' + nm + ' さんの基準足を「' + nextFoot + '」で保存しました！');
+    } else {
+      showToast('❌ 保存エラー: ' + (json.message || '失敗'));
+    }
+  } catch (e) {
+    showToast('⚠️ 端末内に保存しました（通信エラー）');
+  }
+}
+
 function openPlayerModal() {
   document.getElementById('newPlayerName').value = '';
   document.getElementById('newPlayerHdcp').value = '0';
+  const footSel = document.getElementById('newPlayerStanceFoot');
+  if (footSel) footSel.value = '左足基準';
   openModal('playerModal');
 }
 
 async function registerNewPlayer() {
   const name = document.getElementById('newPlayerName').value.trim();
   const hdcp = Number(document.getElementById('newPlayerHdcp').value || 0);
+  const stanceFoot = (document.getElementById('newPlayerStanceFoot') && document.getElementById('newPlayerStanceFoot').value) || '左足基準';
   if (!name) return showToast('プレイヤー名を入力してください');
 
   const existing = (state.players || []).find(p => String(p.player) === name);
@@ -1850,31 +1925,36 @@ async function registerNewPlayer() {
   state.player = name;
   state.hdcp = hdcp;
   state.balls = balls;
+  if (existing) existing.stanceFoot = stanceFoot;
   document.getElementById('metaPlayer').value = name;
   document.getElementById('metaHdcp').value = hdcp;
   closeModal('playerModal');
   showToast('👤 「' + name + '」を登録中...');
 
-  await syncCurrentPlayerToSheet(true);
+  await syncCurrentPlayerToSheet(true, stanceFoot);
   renderPlayersDropdown();
   renderBallDb();
+  updateStanceFootLabel();
   renderAll();
 }
 
-async function syncCurrentPlayerToSheet(showSuccessToast) {
+async function syncCurrentPlayerToSheet(showSuccessToast, stanceFootOverride) {
   const name = (state.player || '').trim();
   if (!name) return;
+  const foot = stanceFootOverride || getPlayerStanceFoot(name);
   try {
     const json = await gasPost({
       action: 'savePlayer',
       player: name,
       hdcp: Number(document.getElementById('metaHdcp').value || state.hdcp || 0),
-      ballsJson: JSON.stringify(state.balls || [])
+      ballsJson: JSON.stringify(state.balls || []),
+      stanceFoot: foot
     });
     if (json.status === 'ok' && json.players) {
       state.players = json.players;
       saveLocalState();
       renderPlayersDropdown();
+      updateStanceFootLabel();
       if (showSuccessToast) showToast('✅ プレイヤー「' + name + '」を登録・同期しました！');
     }
   } catch (e) {
@@ -2762,6 +2842,7 @@ function renderPlayerProfiles() {
     playerMap.set(nm, {
       name: nm,
       hdcp: Number(p.hdcp || 0),
+      stanceFoot: (String(p.stanceFoot || '').trim() === '右足基準') ? '右足基準' : '左足基準',
       balls: parsePlayerBalls(p),
       records: [],
       analyses: []
@@ -2836,12 +2917,21 @@ function renderPlayerProfiles() {
       analysisSection = '<div style="margin-top:8px; padding:10px; background:rgba(255,255,255,0.03); border-radius:8px; font-size:11px; color:var(--text-dim);">まだ投球動画のAI解析がありません。上の「🎥 投球動画を選択してAIフォーム解析」からアップロードすると、特徴やアドバイスが自動記載されます。</div>';
     }
 
+    const foot = p.stanceFoot || '左足基準';
+    const escNm = escapeHtmlBasic(p.name).replace(/'/g, '&#39;');
+    const footSelectorHtml = '<div style="display:flex; align-items:center; gap:6px; margin-top:6px; flex-wrap:wrap;">' +
+      '<span style="font-size:11px; color:var(--text-dim);">👟 立ち位置基準:</span>' +
+      '<button type="button" class="btn-sm" style="' + (foot === '左足基準' ? 'background:rgba(56,189,248,0.2); border-color:var(--primary); color:var(--primary);' : '') + '" onclick="savePlayerStanceFoot(\'' + escNm + '\', \'左足基準\')">左足基準</button>' +
+      '<button type="button" class="btn-sm" style="' + (foot === '右足基準' ? 'background:rgba(56,189,248,0.2); border-color:var(--primary); color:var(--primary);' : '') + '" onclick="savePlayerStanceFoot(\'' + escNm + '\', \'右足基準\')">右足基準</button>' +
+    '</div>';
+
     return '<div style="background:var(--bg); border:1px solid var(--surface2); border-radius:12px; padding:12px; margin-bottom:10px;">' +
       '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">' +
         '<div style="font-size:16px; font-weight:900;">👤 ' + escapeHtmlBasic(p.name) + (p.hdcp > 0 ? ' <span style="font-size:11px; color:var(--accent);">HDCP ' + p.hdcp + '</span>' : '') + '</div>' +
         '<span style="font-size:10px; color:var(--text-dim);">解析 ' + p.analyses.length + '件</span>' +
       '</div>' +
       '<div style="font-size:11px; color:var(--text-dim); margin-top:3px;">' + statsLine + '</div>' +
+      footSelectorHtml +
       ballsHtml +
       analysisSection +
     '</div>';
@@ -2892,7 +2982,7 @@ function selectFrameForEdit(idx) {
   }
   editingFrameBackup = JSON.parse(JSON.stringify(game.frames[idx]));
   editingFrameIdx = idx;
-  game.frames[idx] = { rolls: [], leaves: [], splits: [] };
+  game.frames[idx] = { rolls: [], leaves: [], splits: [], ball: editingFrameBackup.ball || game.ball || '' };
   resetPinDeckForNextRoll();
   renderAll();
   showToast('✏️ ' + (idx + 1) + 'フレームを修正します（ピンを選んで入力してください）');
@@ -2957,6 +3047,7 @@ function commitSelectedPins() {
   fr.rolls.push(count);
   fr.leaves.push(remaining);
   fr.splits.push(cur.standing.length === 10 && isSplitLeave(remaining));
+  if (!fr.ball && game.ball) fr.ball = game.ball;
   if (editingFrameIdx !== null && getFrameCursor(game, editingFrameIdx) === null) {
     const doneFrameNum = editingFrameIdx + 1;
     clearDirectFrameEditState();
@@ -3155,15 +3246,49 @@ function addGame() { clearDirectFrameEditState(); state.games.push(createEmptyGa
 
 function renderBallSelect() {
   const g = getCurrentGame();
+  const cur = getCursor(g);
+  const frameIdx = cur ? cur.frame : 9;
+  const activeFr = g && g.frames && g.frames[frameIdx];
+  const currentBall = (activeFr && activeFr.ball) ? activeFr.ball : (g.ball || '');
+
   const sel = document.getElementById('gameBallSelect');
   sel.innerHTML = '<option value="">-- ボール選択 --</option>' +
-    state.balls.map(b => '<option value="' + b.name + '" ' + (g.ball === b.name ? 'selected' : '') + '>' + b.name + ' (' + b.brand + ')</option>').join('');
+    state.balls.map(b => '<option value="' + escapeHtmlBasic(b.name) + '" ' + (currentBall === b.name ? 'selected' : '') + '>' + escapeHtmlBasic(b.name) + ' (' + escapeHtmlBasic(b.brand) + ')</option>').join('');
+  if (currentBall && !state.balls.some(b => b.name === currentBall)) {
+    sel.innerHTML += '<option value="' + escapeHtmlBasic(currentBall) + '" selected>' + escapeHtmlBasic(currentBall) + '</option>';
+  }
+
+  const frameLbl = document.getElementById('gameBallFrameLabel');
+  if (frameLbl) {
+    frameLbl.textContent = cur
+      ? ('使用ボール（' + (cur.frame + 1) + 'フレーム目 / 以降は自動引き継ぎ）')
+      : '使用ボール（ゲーム完了・フレームタップで変更可）';
+  }
+  updateStanceFootLabel();
+
   document.getElementById('gameStance').value = g.stance || '';
   document.getElementById('gameTarget').value = g.target || '';
-  document.getElementById('ballSummaryLabel').textContent = g.ball ? (g.ball + ' (' + g.stance + '→' + g.target + ') ▾') : '未選択 ▾';
+  const footShort = getPlayerStanceFoot(state.player).replace('基準', '');
+  document.getElementById('ballSummaryLabel').textContent = currentBall
+    ? ((cur ? ((cur.frame + 1) + 'F: ') : '') + currentBall + ' (' + footShort + g.stance + '→' + g.target + ') ▾')
+    : '未選択 ▾';
 }
 
-function updateGameMeta(key, val) { state.games[state.activeGame][key] = val; saveLocalState(); renderBallSelect(); }
+function updateGameMeta(key, val) {
+  const g = state.games[state.activeGame];
+  if (key === 'ball') {
+    const cur = getCursor(g);
+    if (cur && g.frames && g.frames[cur.frame]) {
+      g.frames[cur.frame].ball = val;
+    }
+    g.ball = val;
+  } else {
+    g[key] = val;
+  }
+  saveLocalState();
+  renderBallSelect();
+  if (key === 'ball') renderScorecard();
+}
 
 function formatRollSymbol(frameIdx, rollIdx, rolls, splits) {
   const v = rolls[rollIdx];
@@ -3234,11 +3359,16 @@ function renderScorecard() {
       return '<div class="' + cls + '">' + sym + '</div>';
     }).join('');
     const editStyle = isEditing ? 'border-color:var(--accent); box-shadow:0 0 0 2px rgba(245,158,11,0.35);' : '';
+    const frBall = fr.ball || '';
+    const ballTagHtml = frBall
+      ? '<div style="font-size:8px; color:#93c5fd; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:1px 2px; border-top:1px solid rgba(255,255,255,0.05);" title="' + escapeHtmlBasic(frBall) + '">' + escapeHtmlBasic(frBall) + '</div>'
+      : '';
     return '<div class="frame-box ' + (isTenth ? 'tenth' : '') + ' ' + (isActive ? 'active' : '') + '" style="cursor:pointer;' + editStyle + '" onclick="selectFrameForEdit(' + idx + ')" title="タップして' + (idx + 1) + 'Fを直接修正">' +
       '<div class="frame-num">' + (idx + 1) + (isEditing ? ' ✏️' : '') + '</div>' +
       '<div class="rolls-row">' + rollsHtml + '</div>' +
       '<div class="frame-total">' + (totals[idx] !== null ? totals[idx] : '') + '</div>' +
       buildPinMiniHtml(idx, fr) +
+      ballTagHtml +
       '</div>';
   }).join('');
 
@@ -4026,8 +4156,15 @@ function buildHistoryGameSheetHtml(g, gi) {
     '</div>';
   }).join('');
 
+  const usedBalls = [];
+  frames.forEach(fr => {
+    const b = String((fr && fr.ball) || '').trim();
+    if (b && !usedBalls.includes(b)) usedBalls.push(b);
+  });
+  const ballSummary = usedBalls.length ? usedBalls.join(' → ') : (g.ball || '未指定');
+
   return '<div style="padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06);">' +
-    '<div><strong>G' + (gi + 1) + ': ' + calc.current + '点</strong> <span style="color:var(--text-dim);">(' + (g.ball || '未指定') + ' / ' + (g.stance || '-') + '→' + (g.target || '-') + ')</span></div>' +
+    '<div><strong>G' + (gi + 1) + ': ' + calc.current + '点</strong> <span style="color:var(--text-dim);">(' + escapeHtmlBasic(ballSummary) + ' / ' + (g.stance || '-') + '→' + (g.target || '-') + ')</span></div>' +
     '<div class="hist-sheet">' + sheetHtml + '</div>' +
   '</div>';
 }
