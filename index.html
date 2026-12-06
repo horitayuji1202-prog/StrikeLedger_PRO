@@ -581,6 +581,11 @@
       <div class="frames-scroll">
         <div class="frames-grid" id="framesGrid"></div>
       </div>
+      <div style="font-size:10px; color:var(--text-dim); margin:2px 0 6px; text-align:right;">※フレームをタップすると、そのフレームだけ直接修正できます</div>
+      <div id="directFrameEditBanner" style="display:none; background:rgba(245,158,11,0.14); border:1px solid var(--accent); border-radius:8px; padding:6px 10px; margin-bottom:8px; align-items:center; justify-content:space-between; gap:8px;">
+        <span id="directFrameEditText" style="font-size:11px; font-weight:800; color:#fcd34d;">✏️ フレームを直接修正中</span>
+        <button type="button" class="btn-sm" onclick="cancelDirectFrameEdit()">✕ キャンセル</button>
+      </div>
 
       <!-- 1-10 ピンタップ入力 -->
       <div class="pin-deck">
@@ -1063,6 +1068,16 @@
 const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyb8KpDTj6yJ142MuK21_5UxSBV0t0iYe2ocXSttLrj1e7zIPYamnV24ZCfZK47iKwjIg/exec';
 
 const APP_CHANGELOG = [
+  {
+    version: 'v2.2',
+    date: '2026-12-06',
+    title: 'フレーム直接修正・順位トータルスコア表示・12月新作ボール追加',
+    items: [
+      'スコア入力画面で任意のフレーム（1〜10F）をタップすると、そのフレームだけ直接やり直し・修正できるようになりました',
+      '「🏆 順位」タブでアベレージ（AVE）の横・下にトータルスコア（合計点数）も一目で確認できるようになりました',
+      '2026年12月新作ボール9機種（アイオン・プロ・パール、ピッチブラック78、アテンションB/P、アイドル・スター、ユニット、デンジャーゾーン・スティールブルー、エゴマニアック、ブレイジング・ヒート、ゼン・ブルーレーベル）をボール一覧に追加しました'
+    ]
+  },
   {
     version: 'v2.1',
     date: '2026-11-26',
@@ -2663,24 +2678,71 @@ function renderPlayerProfiles() {
 }
 
 /* スコア入力・計算・ランキング・CSV */
+let editingFrameIdx = null;
+let editingFrameBackup = null;
+
 function getCurrentGame() { return state.games[state.activeGame]; }
 
-function getCursor(game) {
-  for (let f = 0; f < 10; f++) {
-    const r = game.frames[f].rolls;
-    if (f < 9) {
-      if (r.length === 0) return { frame: f, roll: 0, standing: [1,2,3,4,5,6,7,8,9,10] };
-      if (r.length === 1 && r[0] < 10) return { frame: f, roll: 1, standing: game.frames[f].leaves[0] || [] };
-    } else {
-      if (r.length === 0) return { frame: 9, roll: 0, standing: [1,2,3,4,5,6,7,8,9,10] };
-      if (r.length === 1) return { frame: 9, roll: 1, standing: r[0] === 10 ? [1,2,3,4,5,6,7,8,9,10] : (game.frames[9].leaves[0] || []) };
-      if (r.length === 2 && (r[0] === 10 || r[0] + r[1] === 10)) {
-        const needFresh = (r[0] === 10 && r[1] === 10) || (r[0] + r[1] === 10);
-        return { frame: 9, roll: 2, standing: needFresh ? [1,2,3,4,5,6,7,8,9,10] : (game.frames[9].leaves[1] || []) };
-      }
+function getFrameCursor(game, f) {
+  const fr = game.frames[f];
+  const r = fr.rolls;
+  if (f < 9) {
+    if (r.length === 0) return { frame: f, roll: 0, standing: [1,2,3,4,5,6,7,8,9,10] };
+    if (r.length === 1 && r[0] < 10) return { frame: f, roll: 1, standing: fr.leaves[0] || [] };
+  } else {
+    if (r.length === 0) return { frame: 9, roll: 0, standing: [1,2,3,4,5,6,7,8,9,10] };
+    if (r.length === 1) return { frame: 9, roll: 1, standing: r[0] === 10 ? [1,2,3,4,5,6,7,8,9,10] : (fr.leaves[0] || []) };
+    if (r.length === 2 && (r[0] === 10 || r[0] + r[1] === 10)) {
+      const needFresh = (r[0] === 10 && r[1] === 10) || (r[0] + r[1] === 10);
+      return { frame: 9, roll: 2, standing: needFresh ? [1,2,3,4,5,6,7,8,9,10] : (fr.leaves[1] || []) };
     }
   }
   return null;
+}
+
+function getCursor(game) {
+  if (editingFrameIdx !== null && game === getCurrentGame()) {
+    return getFrameCursor(game, editingFrameIdx);
+  }
+  for (let f = 0; f < 10; f++) {
+    const c = getFrameCursor(game, f);
+    if (c) return c;
+  }
+  return null;
+}
+
+function selectFrameForEdit(idx) {
+  const game = getCurrentGame();
+  if (!game || !game.frames[idx]) return;
+  if (editingFrameIdx === idx) return;
+  if (editingFrameIdx !== null && editingFrameBackup) {
+    const prevFr = game.frames[editingFrameIdx];
+    if (!prevFr.rolls.length) game.frames[editingFrameIdx] = editingFrameBackup;
+  }
+  editingFrameBackup = JSON.parse(JSON.stringify(game.frames[idx]));
+  editingFrameIdx = idx;
+  game.frames[idx] = { rolls: [], leaves: [], splits: [] };
+  resetPinDeckForNextRoll();
+  renderAll();
+  showToast('✏️ ' + (idx + 1) + 'フレームを修正します（ピンを選んで入力してください）');
+}
+
+function cancelDirectFrameEdit() {
+  if (editingFrameIdx !== null) {
+    const game = getCurrentGame();
+    if (game && editingFrameBackup) {
+      game.frames[editingFrameIdx] = editingFrameBackup;
+    }
+  }
+  editingFrameIdx = null;
+  editingFrameBackup = null;
+  resetPinDeckForNextRoll();
+  renderAll();
+}
+
+function clearDirectFrameEditState() {
+  editingFrameIdx = null;
+  editingFrameBackup = null;
 }
 
 function resetPinDeckForNextRoll() {
@@ -2724,6 +2786,11 @@ function commitSelectedPins() {
   fr.rolls.push(count);
   fr.leaves.push(remaining);
   fr.splits.push(cur.standing.length === 10 && isSplitLeave(remaining));
+  if (editingFrameIdx !== null && getFrameCursor(game, editingFrameIdx) === null) {
+    const doneFrameNum = editingFrameIdx + 1;
+    clearDirectFrameEditState();
+    showToast('✅ ' + doneFrameNum + 'フレームを修正しました');
+  }
   saveLocalState();
   resetPinDeckForNextRoll();
   renderAll();
@@ -2752,6 +2819,20 @@ function quickGutter() {
 
 function undoLastRoll() {
   const game = getCurrentGame();
+  if (editingFrameIdx !== null) {
+    const ef = game.frames[editingFrameIdx];
+    if (ef && ef.rolls.length > 0) {
+      ef.rolls.pop();
+      ef.leaves.pop();
+      ef.splits.pop();
+      saveLocalState();
+      resetPinDeckForNextRoll();
+      renderAll();
+      return;
+    }
+    cancelDirectFrameEdit();
+    return;
+  }
   for (let f = 9; f >= 0; f--) {
     if (game.frames[f].rolls.length > 0) {
       game.frames[f].rolls.pop();
@@ -2767,6 +2848,7 @@ function undoLastRoll() {
 
 function resetCurrentGame() {
   if (!confirm('現在のゲームのスコアをリセットしますか？')) return;
+  clearDirectFrameEditState();
   state.games[state.activeGame] = createEmptyGame();
   saveLocalState();
   resetPinDeckForNextRoll();
@@ -2776,6 +2858,7 @@ function resetCurrentGame() {
 function deleteCurrentGame() {
   if (state.games.length <= 1) return showToast('最低1ゲームは残す必要があります');
   if (!confirm('Game ' + (state.activeGame + 1) + ' を削除しますか？')) return;
+  clearDirectFrameEditState();
   state.games.splice(state.activeGame, 1);
   if (state.activeGame >= state.games.length) state.activeGame = state.games.length - 1;
   saveLocalState();
@@ -2873,8 +2956,8 @@ function renderGameTabs() {
   }).join('') + '<button type="button" class="game-tab" onclick="addGame()">＋ G追加</button>';
 }
 
-function selectGame(idx) { state.activeGame = idx; resetPinDeckForNextRoll(); renderAll(); }
-function addGame() { state.games.push(createEmptyGame()); state.activeGame = state.games.length - 1; saveLocalState(); resetPinDeckForNextRoll(); renderAll(); }
+function selectGame(idx) { clearDirectFrameEditState(); state.activeGame = idx; resetPinDeckForNextRoll(); renderAll(); }
+function addGame() { clearDirectFrameEditState(); state.games.push(createEmptyGame()); state.activeGame = state.games.length - 1; saveLocalState(); resetPinDeckForNextRoll(); renderAll(); }
 
 function renderBallSelect() {
   const g = getCurrentGame();
@@ -2920,6 +3003,7 @@ function renderScorecard() {
   const grid = document.getElementById('framesGrid');
   grid.innerHTML = g.frames.map((fr, idx) => {
     const isTenth = idx === 9;
+    const isEditing = editingFrameIdx === idx;
     const isActive = cur && cur.frame === idx;
     const cells = isTenth ? [0, 1, 2] : [0, 1];
     const rollsHtml = cells.map(ri => {
@@ -2930,12 +3014,24 @@ function renderScorecard() {
       if (fr.splits[ri]) cls += ' split';
       return '<div class="' + cls + '">' + sym + '</div>';
     }).join('');
-    return '<div class="frame-box ' + (isTenth ? 'tenth' : '') + ' ' + (isActive ? 'active' : '') + '">' +
-      '<div class="frame-num">' + (idx + 1) + '</div>' +
+    const editStyle = isEditing ? 'border-color:var(--accent); box-shadow:0 0 0 2px rgba(245,158,11,0.35);' : '';
+    return '<div class="frame-box ' + (isTenth ? 'tenth' : '') + ' ' + (isActive ? 'active' : '') + '" style="cursor:pointer;' + editStyle + '" onclick="selectFrameForEdit(' + idx + ')" title="タップして' + (idx + 1) + 'Fを直接修正">' +
+      '<div class="frame-num">' + (idx + 1) + (isEditing ? ' ✏️' : '') + '</div>' +
       '<div class="rolls-row">' + rollsHtml + '</div>' +
       '<div class="frame-total">' + (totals[idx] !== null ? totals[idx] : '') + '</div>' +
       '</div>';
   }).join('');
+
+  const editBanner = document.getElementById('directFrameEditBanner');
+  const editTxt = document.getElementById('directFrameEditText');
+  if (editBanner) {
+    if (editingFrameIdx !== null) {
+      editBanner.style.display = 'flex';
+      if (editTxt) editTxt.textContent = '✏️ ' + (editingFrameIdx + 1) + 'フレーム目を直接修正中（ピンを選んで入力してください）';
+    } else {
+      editBanner.style.display = 'none';
+    }
+  }
 }
 
 function computeSeriesStats(gamesList) {
@@ -3684,11 +3780,13 @@ function renderRanking() {
 
   const aggregated = Object.values(groups).map(g => {
     const st = aggregateRecordsStats(g.items);
+    const scratchTotal = g.items.reduce((acc, r) => acc + Number(r.scratchTotal || 0), 0);
     const totalHdcp = g.items.reduce((acc, r) => acc + Number(r.totalWithHdcp || 0), 0);
     return {
       label: g.label,
       items: g.items,
       gamesCount: st.gamesCount,
+      scratchTotal: scratchTotal,
       totalWithHdcp: totalHdcp,
       average: Number(st.avg),
       highGame: st.highGame,
@@ -3708,26 +3806,29 @@ function renderRanking() {
         const subKey = grpId + '_' + ri;
         renderedRecordMap[subKey] = r;
         return '<div style="background:var(--surface); border:1px solid var(--surface2); border-radius:8px; padding:8px; margin-bottom:6px;" onclick="event.stopPropagation(); toggleDetailBox(\'' + subKey + '\')">' +
-          '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">' +
             '<div><strong>' + formatDateStr(r.date) + '</strong> ' + (r.player || 'ゲスト') + ' / ' + (r.center || '未記入') + ' (' + (r.gamesCount || 0) + 'G)</div>' +
-            '<div style="color:var(--primary); font-weight:800;">AVE ' + r.average + ' ▾</div>' +
+            '<div style="color:var(--primary); font-weight:800; white-space:nowrap;">AVE ' + r.average + ' <span style="font-size:10px; color:#cbd5e1; font-weight:700;">/ 計' + Number(r.scratchTotal || 0).toLocaleString() + '</span> ▾</div>' +
           '</div>' +
           '<div id="detail-box-' + subKey + '" class="game-detail-box">' + buildRecordDetailHtml(r, subKey) + '</div>' +
         '</div>';
       }).join('');
 
+    const totalText = Number(g.scratchTotal || 0).toLocaleString();
+    const hdcpDiffNote = (g.totalWithHdcp > g.scratchTotal) ? (' (H込' + Number(g.totalWithHdcp).toLocaleString() + ')') : '';
     return '<div class="rank-card" onclick="toggleDetailBox(\'' + grpId + '\')">' +
       '<div class="rank-card-top">' +
         '<div style="display:flex; align-items:center; gap:8px;">' +
           '<div class="rank-num">#' + (i + 1) + '</div>' +
           '<div>' +
             '<div style="font-weight:800; font-size:14px;">' + g.label + ' <span style="font-size:11px; color:var(--text-dim);">(' + g.items.length + '回 / ' + g.gamesCount + 'G)</span></div>' +
-            '<div style="font-size:11px; color:var(--text-dim);">AVE:' + g.average + ' / HI:' + g.highGame + ' / STR:' + g.strikeRate + ' / SPR:' + g.spareRate + '</div>' +
-            '<div style="font-size:11px; color:var(--text-dim);">10ピン:' + g.tenPinRate + ' / スプリット:' + g.splitRate + ' / パンチアウト:' + g.punchOutRate + '</div>' +
+            '<div style="font-size:11px; color:var(--text-dim);">AVE:' + g.average + ' / TOTAL:' + totalText + hdcpDiffNote + ' / HI:' + g.highGame + '</div>' +
+            '<div style="font-size:11px; color:var(--text-dim);">STR:' + g.strikeRate + ' / SPR:' + g.spareRate + ' / 10ピン:' + g.tenPinRate + ' / パンチアウト:' + g.punchOutRate + '</div>' +
           '</div>' +
         '</div>' +
-        '<div style="text-align:right;">' +
-          '<div style="font-size:18px; font-weight:900; color:var(--primary);">' + formatMetricDisplay(g, metric) + '</div>' +
+        '<div style="text-align:right; flex-shrink:0;">' +
+          '<div style="font-size:17px; font-weight:900; color:var(--primary);">' + formatMetricDisplay(g, metric) + '</div>' +
+          '<div style="font-size:10px; color:#cbd5e1; font-weight:700;">計 ' + totalText + '点</div>' +
           '<div style="font-size:10px; color:var(--text-dim);">詳細 ▾</div>' +
         '</div>' +
       '</div>' +
