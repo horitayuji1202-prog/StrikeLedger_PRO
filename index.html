@@ -619,15 +619,25 @@
       <div class="frames-scroll">
         <div class="frames-grid" id="framesGrid"></div>
       </div>
-      <div style="font-size:10px; color:var(--text-dim); margin:2px 0 6px; text-align:right;">※フレームをタップすると、そのフレームだけ直接修正できます</div>
-      <div id="directFrameEditBanner" style="display:none; background:rgba(245,158,11,0.14); border:1px solid var(--accent); border-radius:8px; padding:6px 10px; margin-bottom:8px; align-items:center; justify-content:space-between; gap:8px;">
-        <span id="directFrameEditText" style="font-size:11px; font-weight:800; color:#fcd34d;">✏️ フレームを直接修正中</span>
-        <button type="button" class="btn-sm" onclick="cancelDirectFrameEdit()">✕ キャンセル</button>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:10px; color:var(--text-dim); margin:3px 0 6px;">
+        <span><i class="hist-pin-dot spare-cleared" style="width:6px;height:6px;display:inline-block;vertical-align:middle;"></i> カバー残 / <i class="hist-pin-dot missed" style="width:6px;height:6px;display:inline-block;vertical-align:middle;"></i> ミス残</span>
+        <span>※フレームをタップすると直接修正できます</span>
+      </div>
+      <div id="directFrameEditBanner" style="display:none; background:rgba(245,158,11,0.14); border:1px solid var(--accent); border-radius:8px; padding:8px 10px; margin-bottom:8px; align-items:center; justify-content:space-between; gap:8px;">
+        <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+          <div id="directFrameEditMiniPin" style="flex-shrink:0;"></div>
+          <div style="min-width:0;">
+            <div id="directFrameEditText" style="font-size:11px; font-weight:800; color:#fcd34d;">✏️ フレームを直接修正中</div>
+            <div id="directFrameEditOrigInfo" style="font-size:10px; color:#fef3c7; margin-top:2px;"></div>
+          </div>
+        </div>
+        <button type="button" class="btn-sm" style="flex-shrink:0;" onclick="cancelDirectFrameEdit()">✕ キャンセル</button>
       </div>
 
       <!-- 1-10 ピンタップ入力 -->
       <div class="pin-deck">
         <div style="font-size:11px; color:var(--text-dim);">倒れたピンをタップ（明るいピン＝残ピン）</div>
+        <div id="pinDeckLeaveInfo" style="font-size:12px; font-weight:800; color:var(--primary); background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.3); border-radius:8px; padding:4px 10px; margin:2px 0;"></div>
         <div class="pin-row">
           <button type="button" class="pin-btn" data-pin="7" onclick="togglePin(7)">7</button>
           <button type="button" class="pin-btn" data-pin="8" onclick="togglePin(8)">8</button>
@@ -1150,6 +1160,16 @@
 const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyb8KpDTj6yJ142MuK21_5UxSBV0t0iYe2ocXSttLrj1e7zIPYamnV24ZCfZK47iKwjIg/exec';
 
 const APP_CHANGELOG = [
+  {
+    version: 'v2.4',
+    date: '2026-12-06',
+    title: 'スコア入力・フレーム修正時の残りピン表示を強化',
+    items: [
+      'スコア入力シートの各フレーム（1〜10F）の下にも10本ピン配置図を表示するようにしました',
+      'フレームをタップして直接修正する際、修正前の元の残りピン番号とミニピン図をバナーに表示するようにしました',
+      'ピンデッキ上部に現在選択中の残りピン番号をリアルタイム表示するようにしました'
+    ]
+  },
   {
     version: 'v2.3',
     date: '2026-12-06',
@@ -3091,6 +3111,29 @@ function renderPinDeck() {
   });
   document.getElementById('knockedCountLabel').textContent = knockedPins.size;
   document.getElementById('activeFrameInfo').textContent = cur ? ((cur.frame + 1) + 'フレーム ' + (cur.roll + 1) + '投目') : 'ゲーム完了';
+
+  const leaveInfoEl = document.getElementById('pinDeckLeaveInfo');
+  if (leaveInfoEl) {
+    if (!cur) {
+      leaveInfoEl.textContent = '✅ このゲームは完了しています（フレームをタップして修正可能）';
+    } else {
+      const remaining = cur.standing.filter(p => !knockedPins.has(p)).sort((a, b) => a - b);
+      if (cur.standing.length === 10) {
+        if (remaining.length === 0) {
+          leaveInfoEl.textContent = '🎳 倒す: 10本（ストライク） ／ 残りピン: なし';
+        } else {
+          leaveInfoEl.textContent = '🎯 倒す: ' + knockedPins.size + '本 ／ 残りピン: ' + remaining.join('・') + '番';
+        }
+      } else {
+        const standTxt = cur.standing.slice().sort((a, b) => a - b).join('・');
+        if (remaining.length === 0) {
+          leaveInfoEl.textContent = '📌 残りピン(' + standTxt + '番) → 全倒し（スペア）';
+        } else {
+          leaveInfoEl.textContent = '📌 残りピン(' + standTxt + '番) → ミス残り: ' + remaining.join('・') + '番';
+        }
+      }
+    }
+  }
 }
 
 function renderAll() {
@@ -3144,6 +3187,31 @@ function formatRollSymbol(frameIdx, rollIdx, rolls, splits) {
   return v;
 }
 
+function formatFrameBackupInfo(fi, fr) {
+  if (!fr || !Array.isArray(fr.rolls) || !fr.rolls.length) return '元の記録: 未入力';
+  const syms = fr.rolls.map((_, ri) => formatRollSymbol(fi, ri, fr.rolls, fr.splits || [])).join(' ');
+  const leaves = Array.isArray(fr.leaves) ? fr.leaves : [];
+  const parts = [];
+  if (fi < 9) {
+    if (fr.rolls[0] < 10) {
+      const l0 = Array.isArray(leaves[0]) ? leaves[0] : [];
+      const l1 = Array.isArray(leaves[1]) ? leaves[1] : [];
+      parts.push('1投目残: ' + (l0.length ? l0.join('・') + '番' : '不明'));
+      if (fr.rolls.length >= 2) {
+        parts.push(fr.rolls[0] + fr.rolls[1] === 10 ? '2投目: スペア' : ('ミス残: ' + (l1.length ? l1.join('・') + '番' : '不明')));
+      }
+    } else {
+      parts.push('ストライク');
+    }
+  } else {
+    leaves.forEach((lv, ri) => {
+      if (Array.isArray(lv) && lv.length > 0) parts.push((ri + 1) + '投目残: ' + lv.join('・') + '番');
+    });
+    if (!parts.length) parts.push('残りピンなし');
+  }
+  return '元の記録: [' + syms + '] ｜ ' + parts.join(' / ');
+}
+
 function renderScorecard() {
   const g = getCurrentGame();
   const cur = getCursor(g);
@@ -3170,15 +3238,20 @@ function renderScorecard() {
       '<div class="frame-num">' + (idx + 1) + (isEditing ? ' ✏️' : '') + '</div>' +
       '<div class="rolls-row">' + rollsHtml + '</div>' +
       '<div class="frame-total">' + (totals[idx] !== null ? totals[idx] : '') + '</div>' +
+      buildPinMiniHtml(idx, fr) +
       '</div>';
   }).join('');
 
   const editBanner = document.getElementById('directFrameEditBanner');
   const editTxt = document.getElementById('directFrameEditText');
+  const editOrig = document.getElementById('directFrameEditOrigInfo');
+  const editMini = document.getElementById('directFrameEditMiniPin');
   if (editBanner) {
     if (editingFrameIdx !== null) {
       editBanner.style.display = 'flex';
-      if (editTxt) editTxt.textContent = '✏️ ' + (editingFrameIdx + 1) + 'フレーム目を直接修正中（ピンを選んで入力してください）';
+      if (editTxt) editTxt.textContent = '✏️ ' + (editingFrameIdx + 1) + 'フレーム目を直接修正中';
+      if (editOrig) editOrig.textContent = formatFrameBackupInfo(editingFrameIdx, editingFrameBackup);
+      if (editMini) editMini.innerHTML = editingFrameBackup ? buildPinMiniHtml(editingFrameIdx, editingFrameBackup) : '';
     } else {
       editBanner.style.display = 'none';
     }
