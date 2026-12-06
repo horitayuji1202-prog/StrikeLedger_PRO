@@ -683,16 +683,22 @@
     </div>
   </div>
 
-  <!-- TAB 2: 個人スタッツ -->
+  <!-- TAB 2: 個人スタッツ ＆ ボール別スタッツ -->
   <div id="tab-stats" class="section">
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <h3 style="margin:0; font-size:15px;">📊 個人スタッツ</h3>
+        <h3 style="margin:0; font-size:15px;">📊 スタッツ分析</h3>
         <div class="row-inline">
           <button type="button" class="btn-sm" onclick="fetchSharedScores()">🔄 最新読込</button>
           <button type="button" class="btn-sm" onclick="exportCsv('shared')">📥 全履歴CSV</button>
         </div>
       </div>
+
+      <div class="sub-tabs" style="margin-bottom:10px;">
+        <button type="button" id="statsViewPersonalBtn" class="sub-tab active" onclick="switchStatsView('personal')">📊 個人スタッツ（ゲーム単位）</button>
+        <button type="button" id="statsViewBallsBtn" class="sub-tab" onclick="switchStatsView('balls')">🔮 ボール別（フレーム単位）</button>
+      </div>
+
       <div class="grid-3" style="margin-bottom:8px;">
         <div>
           <label>対象プレイヤー</label>
@@ -711,52 +717,78 @@
           <select id="statsMonthSelect" onchange="renderStats()"></select>
         </div>
       </div>
-      <div id="statsExtraFilters" class="grid-2" style="margin-bottom:10px;">
-        <div>
-          <label>オイル長さ区分</label>
-          <select id="statsCondFilter" onchange="renderStats()">
-            <option value="ALL">すべてのコンディション</option>
-            <option value="HOUSE">ハウス（スポコン以外）</option>
-            <option value="ショート">ショート</option>
-            <option value="ミドル">ミドル</option>
-            <option value="ロング">ロング</option>
-            <option value="スポコンS">スポコンS</option>
-            <option value="スポコンM">スポコンM</option>
-            <option value="スポコンL">スポコンL</option>
-          </select>
-        </div>
-        <div>
-          <label>使用ボール</label>
-          <select id="statsBallFilter" onchange="renderStats()">
-            <option value="ALL">すべてのボール</option>
-          </select>
-        </div>
+      <div id="statsExtraFilters" style="margin-bottom:10px;">
+        <label>オイル長さ区分</label>
+        <select id="statsCondFilter" onchange="renderStats()">
+          <option value="ALL">すべてのコンディション</option>
+          <option value="HOUSE">ハウス（スポコン以外）</option>
+          <option value="ショート">ショート</option>
+          <option value="ミドル">ミドル</option>
+          <option value="ロング">ロング</option>
+          <option value="スポコンS">スポコンS</option>
+          <option value="スポコンM">スポコンM</option>
+          <option value="スポコンL">スポコンL</option>
+        </select>
       </div>
       <div id="statsSummaryNote" style="font-size:11px; color:var(--text-dim); margin-bottom:8px;"></div>
-      <div class="stat-grid" id="statsGrid"></div>
-    </div>
 
-    <!-- 1投目残ピン傾向ヒートマップ（ゼロレイテンシ・フロント集計） -->
-    <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-        <h4 style="margin:0; font-size:14px;">🎯 1投目残ピン傾向ヒートマップ</h4>
-        <span id="heatmapSampleInfo" style="font-size:10px; color:var(--text-dim);"></span>
+      <!-- 個人スタッツ（ゲーム単位）本体 -->
+      <div id="statsPersonalArea">
+        <div class="stat-grid" id="statsGrid"></div>
       </div>
-      <div id="pinHeatmapContainer"></div>
     </div>
 
-    <!-- AI月次自動コーチングレポート（スプレッドシートキャッシュ表示） -->
-    <div class="card" id="aiMonthlyReportCard" style="border-color:rgba(56,189,248,0.4);">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
-        <h4 style="margin:0; font-size:14px;">🤖 AI月次コーチングレポート</h4>
-        <span id="aiReportMonthBadge" class="pill-tag" style="display:none;"></span>
+    <!-- 個人スタッツ（ゲーム単位）下段カード群 -->
+    <div id="statsPersonalExtra">
+      <!-- 1投目残ピン傾向ヒートマップ（ゼロレイテンシ・フロント集計） -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <h4 style="margin:0; font-size:14px;">🎯 1投目残ピン傾向ヒートマップ</h4>
+          <span id="heatmapSampleInfo" style="font-size:10px; color:var(--text-dim);"></span>
+        </div>
+        <div id="pinHeatmapContainer"></div>
       </div>
-      <div id="aiMonthlyReportBody" style="font-size:12px; color:var(--text-dim);">データを読み込み中です...</div>
+
+      <!-- AI月次自動コーチングレポート（スプレッドシートキャッシュ表示） -->
+      <div class="card" id="aiMonthlyReportCard" style="border-color:rgba(56,189,248,0.4);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
+          <h4 style="margin:0; font-size:14px;">🤖 AI月次コーチングレポート</h4>
+          <span id="aiReportMonthBadge" class="pill-tag" style="display:none;"></span>
+        </div>
+        <div id="aiMonthlyReportBody" style="font-size:12px; color:var(--text-dim);">データを読み込み中です...</div>
+      </div>
+
+      <div class="card">
+        <h4 id="statsChartTitle" style="margin:0 0 8px; font-size:13px;">📈 月別アベレージ推移</h4>
+        <div id="seriesBarChart"></div>
+      </div>
     </div>
 
-    <div class="card">
-      <h4 id="statsChartTitle" style="margin:0 0 8px; font-size:13px;">📈 月別アベレージ推移</h4>
-      <div id="seriesBarChart"></div>
+    <!-- ボール別スタッツ（フレーム単位）専用エリア -->
+    <div id="statsBallsArea" style="display:none;">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px;">
+          <h4 style="margin:0; font-size:14px;">🔮 ボール別成績（フレーム単位集計）</h4>
+          <select id="ballStatsSort" onchange="renderStats()" style="width:auto; padding:4px 8px; font-size:11px;">
+            <option value="frames">使用フレーム数順</option>
+            <option value="firstAvg">1投目平均ピン順</option>
+            <option value="strRate">ストライク率順</option>
+            <option value="sprRate">スペア率順</option>
+          </select>
+        </div>
+        <p style="font-size:11px; color:var(--text-dim); margin:0 0 8px;">
+          ゲーム途中でボールチェンジした場合も、実際に投げたフレームごとに正確に集計します。ボールをタップすると下にそのボール専用の残ピンヒートマップが表示されます。
+        </p>
+        <div id="ballFrameStatsList"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px;">
+          <h4 id="ballHeatmapTitle" style="margin:0; font-size:14px;">🎯 ボール別 1投目残ピンヒートマップ</h4>
+          <span id="ballHeatmapSampleInfo" style="font-size:10px; color:var(--text-dim);"></span>
+        </div>
+        <div id="ballPinHeatmapContainer"></div>
+      </div>
     </div>
   </div>
 
@@ -1169,6 +1201,16 @@
 const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyb8KpDTj6yJ142MuK21_5UxSBV0t0iYe2ocXSttLrj1e7zIPYamnV24ZCfZK47iKwjIg/exec';
 
 const APP_CHANGELOG = [
+  {
+    version: 'v2.6',
+    date: '2026-12-06',
+    title: 'スタッツを「個人（ゲーム単位）」と「ボール別（フレーム単位）」に分離',
+    items: [
+      '「📊 スタッツ」タブに「📊 個人スタッツ（ゲーム単位）」と「🔮 ボール別（フレーム単位）」の切替タブを追加しました',
+      'ボール別スタッツでは途中ボールチェンジにも対応し、フレーム単位で1投目平均ピン・ストライク率・スペア率・9本以上率・オープン率・10ピンカバー率を比較できます',
+      'ボールをタップすると、そのボールで投げたフレーム専用の「🎯 1投目残ピンヒートマップ」が表示されます'
+    ]
+  },
   {
     version: 'v2.5',
     date: '2026-12-06',
@@ -3585,16 +3627,42 @@ function getHeatmapStyleForRate(ratePct, maxPct) {
   return { bg: 'rgba(56, 189, 248, 0.45)', border: '#7dd3fc', color: '#f8fafc' };
 }
 
-function renderPinLeaveHeatmap(gamesList) {
-  const container = document.getElementById('pinHeatmapContainer');
-  const infoEl = document.getElementById('heatmapSampleInfo');
+let statsViewMode = 'personal';
+let selectedBallForStats = '';
+
+function switchStatsView(view) {
+  statsViewMode = (view === 'balls') ? 'balls' : 'personal';
+  const bP = document.getElementById('statsViewPersonalBtn');
+  const bB = document.getElementById('statsViewBallsBtn');
+  const pArea = document.getElementById('statsPersonalArea');
+  const pExtra = document.getElementById('statsPersonalExtra');
+  const bArea = document.getElementById('statsBallsArea');
+  if (bP) bP.classList.toggle('active', statsViewMode === 'personal');
+  if (bB) bB.classList.toggle('active', statsViewMode === 'balls');
+  if (pArea) pArea.style.display = statsViewMode === 'personal' ? 'block' : 'none';
+  if (pExtra) pExtra.style.display = statsViewMode === 'personal' ? 'block' : 'none';
+  if (bArea) bArea.style.display = statsViewMode === 'balls' ? 'block' : 'none';
+  renderStats();
+}
+
+function selectBallForStatsHeatmap(ballName) {
+  selectedBallForStats = ballName || '';
+  renderStats();
+}
+
+function renderPinLeaveHeatmapTo(gamesList, containerId, infoId, ballFilterName) {
+  const container = document.getElementById(containerId);
+  const infoEl = document.getElementById(infoId);
   if (!container) return;
 
   const pinCounts = { 1:0, 2:0, 3:0, 4:0, 5:0, 6:0, 7:0, 8:0, 9:0, 10:0 };
   let totalNonStrike = 0;
 
   (gamesList || []).forEach(g => {
+    const gameBall = String(g.ball || '').trim() || '未指定';
     (g.frames || []).forEach((fr, fi) => {
+      const frBall = String((fr && fr.ball) || '').trim() || gameBall;
+      if (ballFilterName && frBall !== ballFilterName) return;
       const rolls = fr.rolls || [];
       const leaves = fr.leaves || [];
       if (fi < 9) {
@@ -3631,7 +3699,7 @@ function renderPinLeaveHeatmap(gamesList) {
     });
   });
 
-  if (infoEl) infoEl.textContent = totalNonStrike > 0 ? ('対象: 非ストライク ' + totalNonStrike + 'フレーム') : '残ピンデータなし';
+  if (infoEl) infoEl.textContent = totalNonStrike > 0 ? ('対象: 非ストライク ' + totalNonStrike + 'F') : '残ピンデータなし';
 
   if (totalNonStrike === 0) {
     container.innerHTML = '<div style="font-size:12px; color:var(--text-dim); padding:8px 0;">該当条件の1投目残ピンデータがありません（ピンタップ手入力・CSV取込・ピン図AI読取のスコアが集計対象になります）。</div>';
@@ -3681,6 +3749,107 @@ function renderPinLeaveHeatmap(gamesList) {
   '</div>';
 
   container.innerHTML = gridHtml + legendHtml + top5Html;
+}
+
+function renderPinLeaveHeatmap(gamesList) {
+  renderPinLeaveHeatmapTo(gamesList, 'pinHeatmapContainer', 'heatmapSampleInfo', '');
+}
+
+function renderBallFrameStats(gamesList) {
+  const listEl = document.getElementById('ballFrameStatsList');
+  const hmTitle = document.getElementById('ballHeatmapTitle');
+  if (!listEl) return;
+
+  const map = new Map();
+  const ensure = (bn) => {
+    if (!map.has(bn)) {
+      map.set(bn, {
+        ball: bn, frames: 0, firstPinsSum: 0, ninePlus: 0,
+        strikes: 0, spares: 0, spareChances: 0, opens: 0,
+        splits: 0, tenChances: 0, tenConverted: 0
+      });
+    }
+    return map.get(bn);
+  };
+
+  (gamesList || []).forEach(g => {
+    const gameBall = String(g.ball || '').trim() || '未指定';
+    (g.frames || []).forEach((fr, fi) => {
+      const rolls = fr.rolls || [];
+      if (!rolls.length) return;
+      const leaves = fr.leaves || [];
+      const sp = fr.splits || [];
+      const bn = String(fr.ball || '').trim() || gameBall;
+      const b = ensure(bn);
+
+      b.frames++;
+      b.firstPinsSum += Number(rolls[0] || 0);
+      if (rolls[0] >= 9) b.ninePlus++;
+      if (sp[0]) b.splits++;
+
+      if (rolls[0] === 10) {
+        b.strikes++;
+      } else if (rolls.length >= 2) {
+        b.spareChances++;
+        const isSp = (rolls[0] + rolls[1] === 10);
+        if (isSp) b.spares++;
+        else b.opens++;
+        const l0 = Array.isArray(leaves[0]) ? leaves[0] : [];
+        if (l0.length === 1 && l0[0] === 10) {
+          b.tenChances++;
+          if (isSp) b.tenConverted++;
+        }
+      }
+    });
+  });
+
+  const sortKey = (document.getElementById('ballStatsSort') && document.getElementById('ballStatsSort').value) || 'frames';
+  const rows = [...map.values()].map(b => {
+    const firstAvg = b.frames ? (b.firstPinsSum / b.frames) : 0;
+    const strPct = b.frames ? Math.round((b.strikes / b.frames) * 100) : 0;
+    const sprPct = b.spareChances ? Math.round((b.spares / b.spareChances) * 100) : 0;
+    const ninePct = b.frames ? Math.round((b.ninePlus / b.frames) * 100) : 0;
+    const openPct = b.frames ? Math.round((b.opens / b.frames) * 100) : 0;
+    const splPct = b.frames ? Math.round((b.splits / b.frames) * 100) : 0;
+    const tenPct = b.tenChances ? Math.round((b.tenConverted / b.tenChances) * 100) + '%' : '-';
+    return { ...b, firstAvg, strPct, sprPct, ninePct, openPct, splPct, tenPct };
+  }).sort((a, b) => {
+    if (sortKey === 'firstAvg') return b.firstAvg - a.firstAvg || b.frames - a.frames;
+    if (sortKey === 'strRate') return b.strPct - a.strPct || b.frames - a.frames;
+    if (sortKey === 'sprRate') return b.sprPct - a.sprPct || b.frames - a.frames;
+    return b.frames - a.frames;
+  });
+
+  if (!rows.length) {
+    listEl.innerHTML = '<div style="font-size:12px; color:var(--text-dim);">フレーム別のボールデータがありません。</div>';
+    renderPinLeaveHeatmapTo([], 'ballPinHeatmapContainer', 'ballHeatmapSampleInfo', '');
+    return;
+  }
+
+  if (!selectedBallForStats || !rows.some(r => r.ball === selectedBallForStats)) {
+    selectedBallForStats = rows[0].ball;
+  }
+
+  listEl.innerHTML = rows.map(r => {
+    const isSel = r.ball === selectedBallForStats;
+    const escB = escapeHtmlBasic(r.ball).replace(/'/g, '&#39;');
+    return '<div class="ball-cand-item ' + (isSel ? 'selected' : '') + '" onclick="selectBallForStatsHeatmap(\'' + escB + '\')">' +
+      '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">' +
+        '<div style="font-weight:900; font-size:13px;">🔮 ' + escapeHtmlBasic(r.ball) + (isSel ? ' <span class="pill-tag">表示中</span>' : '') + '</div>' +
+        '<div style="font-size:12px; font-weight:800; color:var(--primary);">' + r.frames + 'F</div>' +
+      '</div>' +
+      '<div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; text-align:center; background:rgba(15,23,42,0.5); border-radius:6px; padding:5px 4px;">' +
+        '<div><div style="font-size:9px; color:var(--text-dim);">1投目平均</div><div style="font-size:12px; font-weight:900; color:#7dd3fc;">' + r.firstAvg.toFixed(2) + '</div></div>' +
+        '<div><div style="font-size:9px; color:var(--text-dim);">STR率</div><div style="font-size:12px; font-weight:900; color:#fda4af;">' + r.strPct + '%</div></div>' +
+        '<div><div style="font-size:9px; color:var(--text-dim);">SPR率</div><div style="font-size:12px; font-weight:900; color:#6ee7b7;">' + r.sprPct + '%</div></div>' +
+        '<div><div style="font-size:9px; color:var(--text-dim);">9本以上</div><div style="font-size:12px; font-weight:900; color:#fcd34d;">' + r.ninePct + '%</div></div>' +
+      '</div>' +
+      '<div style="font-size:10px; color:var(--text-dim); margin-top:4px;">オープン率: ' + r.openPct + '% ／ 10ピンカバー: ' + r.tenPct + ' ／ スプリット率: ' + r.splPct + '%</div>' +
+    '</div>';
+  }).join('');
+
+  if (hmTitle) hmTitle.textContent = '🎯 残ピンヒートマップ：' + selectedBallForStats;
+  renderPinLeaveHeatmapTo(gamesList, 'ballPinHeatmapContainer', 'ballHeatmapSampleInfo', selectedBallForStats);
 }
 
 function renderMonthlyAiReportCard(targetPlayer, mode, targetMonth) {
@@ -3774,6 +3943,7 @@ function renderStats() {
     noteEl.textContent = '現在入力中のシリーズ（入力済み ' + playedGames.length + 'G）';
     renderStatsBoxes({ gamesCount: playedGames.length, ...st });
     renderPinLeaveHeatmap(playedGames);
+    renderBallFrameStats(playedGames);
     renderMonthlyAiReportCard(targetPlayer, 'current', '');
     chartTitle.textContent = '📈 ゲーム別スコア推移（入力中）';
     chartEl.innerHTML = state.games.map((g, i) => {
@@ -3788,35 +3958,17 @@ function renderStats() {
     return;
   }
 
-  if (extraFilters) extraFilters.style.display = 'grid';
+  if (extraFilters) extraFilters.style.display = 'block';
   const playerRecordsAll = allRecords.filter(r => String(r.player || 'ゲスト') === targetPlayer);
   const months = [...new Set(playerRecordsAll.map(r => formatDateStr(r.date).slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
 
-  // 使用ボール選択肢を更新
-  if (ballSel) {
-    const prevBall = ballSel.value || 'ALL';
-    const ballSet = new Set();
-    extractGamesFromRecords(playerRecordsAll, 'ALL').forEach(g => {
-      const bn = String(g.ball || '').trim() || '未指定';
-      ballSet.add(bn);
-    });
-    const ballList = [...ballSet].sort((a, b) => a.localeCompare(b, 'ja'));
-    ballSel.innerHTML = '<option value="ALL">すべてのボール</option>' +
-      ballList.map(b => '<option value="' + escapeHtmlBasic(b) + '">' + escapeHtmlBasic(b) + '</option>').join('');
-    ballSel.value = (prevBall === 'ALL' || ballList.includes(prevBall)) ? prevBall : 'ALL';
-  }
-
   const condFilter = condSel ? condSel.value : 'ALL';
-  const ballFilter = ballSel ? ballSel.value : 'ALL';
   const condFilteredRecords = playerRecordsAll.filter(r => {
     const cType = r.condType || classifyConditionClient(r.condLength, r.condRatio);
     return matchesCondFilter(cType, condFilter);
   });
 
-  const filterTag = [
-    condFilter !== 'ALL' ? ('オイル:' + (condFilter === 'HOUSE' ? 'ハウス' : condFilter)) : '',
-    ballFilter !== 'ALL' ? ('ボール:' + ballFilter) : ''
-  ].filter(Boolean).join(' / ');
+  const filterTag = condFilter !== 'ALL' ? ('オイル:' + (condFilter === 'HOUSE' ? 'ハウス' : condFilter)) : '';
 
   if (mode === 'month') {
     monthWrap.style.display = 'block';
@@ -3827,15 +3979,13 @@ function renderStats() {
     if (prevMonth && months.includes(prevMonth)) monthSel.value = prevMonth;
     const targetMonth = monthSel.value;
     const monthRecords = condFilteredRecords.filter(r => formatDateStr(r.date).slice(0, 7) === targetMonth);
-    const filteredGames = extractGamesFromRecords(monthRecords, ballFilter);
+    const filteredGames = extractGamesFromRecords(monthRecords, 'ALL');
 
-    const st = (ballFilter !== 'ALL')
-      ? { gamesCount: filteredGames.length, ...computeSeriesStats(filteredGames) }
-      : aggregateRecordsStats(monthRecords);
-
+    const st = aggregateRecordsStats(monthRecords);
     noteEl.textContent = targetPlayer + ' さん / ' + (targetMonth || '-') + '（計' + st.gamesCount + 'G' + (filterTag ? ' / ' + filterTag : '') + '）';
     renderStatsBoxes(st);
     renderPinLeaveHeatmap(filteredGames);
+    renderBallFrameStats(filteredGames);
     renderMonthlyAiReportCard(targetPlayer, 'month', targetMonth);
     chartTitle.textContent = '📈 ' + (targetMonth || '') + ' のシリーズ別アベレージ推移';
     if (!monthRecords.length) {
@@ -3857,14 +4007,13 @@ function renderStats() {
 
   // mode === 'all'（個人全体・通算）
   monthWrap.style.display = 'none';
-  const filteredGamesAll = extractGamesFromRecords(condFilteredRecords, ballFilter);
-  const st = (ballFilter !== 'ALL')
-    ? { gamesCount: filteredGamesAll.length, ...computeSeriesStats(filteredGamesAll) }
-    : aggregateRecordsStats(condFilteredRecords);
+  const filteredGamesAll = extractGamesFromRecords(condFilteredRecords, 'ALL');
+  const st = aggregateRecordsStats(condFilteredRecords);
 
   noteEl.textContent = targetPlayer + ' さん / 通算（計' + st.gamesCount + 'G' + (filterTag ? ' / ' + filterTag : '') + '）';
   renderStatsBoxes(st);
   renderPinLeaveHeatmap(filteredGamesAll);
+  renderBallFrameStats(filteredGamesAll);
   renderMonthlyAiReportCard(targetPlayer, 'all', '');
   chartTitle.textContent = '📈 月別アベレージ推移（' + targetPlayer + ' さん）';
   if (!months.length) {
@@ -3872,9 +4021,7 @@ function renderStats() {
   } else {
     chartEl.innerHTML = months.map(m => {
       const mRecs = condFilteredRecords.filter(r => formatDateStr(r.date).slice(0, 7) === m);
-      const mst = (ballFilter !== 'ALL')
-        ? (() => { const mg = extractGamesFromRecords(mRecs, ballFilter); return { gamesCount: mg.length, ...computeSeriesStats(mg) }; })()
-        : aggregateRecordsStats(mRecs);
+      const mst = aggregateRecordsStats(mRecs);
       if (!mst.gamesCount) return '';
       const ave = Number(mst.avg || 0);
       const pct = Math.min(100, Math.round((ave / 300) * 100));
