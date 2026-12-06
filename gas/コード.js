@@ -17,6 +17,7 @@ function doGet(e) {
   const ballMaster = readSheetObjects_(getOrCreateBallMasterSheet_(ss));
   const players = readSheetObjects_(getOrCreatePlayersSheet_(ss));
   const formAnalyses = readSheetObjects_(getOrCreateFormAnalysesSheet_(ss)).reverse();
+  const aiMonthlyReports = readSheetObjects_(getOrCreateAiMonthlyReportSheet_(ss)).reverse();
   return jsonOut_({
     status: 'ok',
     records: scores,
@@ -24,7 +25,8 @@ function doGet(e) {
     centers: centers,
     ballMaster: ballMaster,
     players: players,
-    formAnalyses: formAnalyses
+    formAnalyses: formAnalyses,
+    aiMonthlyReports: aiMonthlyReports
   });
 }
 
@@ -50,6 +52,9 @@ function doPost(e) {
     }
     if (data.action === 'updateFormVideoUrl') {
       return withScriptLock_(() => handleUpdateFormVideoUrl_(ss, data));
+    }
+    if (data.action === 'getMonthlyAiReport') {
+      return handleGetMonthlyAiReport_(ss, data);
     }
     if (data.action === 'updateBallMaster') {
       return withScriptLock_(() => handleUpdateBallMaster_(ss, data));
@@ -712,34 +717,76 @@ function handleThrowingFormAnalyze_(ss, data) {
   }
 
   const note = String(data.note || '').trim();
-  const prompt = [
-    'あなたはプロボウリングコーチです。',
-    '以下の画像は、ボウリングプレイヤー「' + player + '」の投球動画から時系列順に抽出した連続分解写真（' + frames.length + 'コマ）です。',
-    (note ? 'プレイヤーからの補足情報: ' + note : ''),
-    '画像から読み取れるフォームの特徴・詳細データ・実践的なアドバイスを分析し、以下のJSON形式のみで返してください。',
-    '{',
-    '  "style": "投球タイプ（例: ストローカー / トゥイーナー / クランカー / 両手投げ（ツーハンド） / ローダウン 等）",',
-    '  "hand": "利き手・投げ方（例: 右投げ（片手） / 左投げ（片手） / 両手投げ（右） 等）",',
-    '  "speedLevel": "球速の傾向（例: 速め / やや速め / 標準 / ややゆったり）",',
-    '  "revLevel": "回転の傾向（例: 高回転 / やや高回転 / 中回転 / ナチュラル）",',
-    '  "summary": "このプレイヤーのフォーム全体の印象と特徴（日本語80〜130文字）",',
-    '  "checks": {',
-    '    "approach": "アプローチ・歩数・リズムの観察と評価（40〜70文字）",',
-    '    "timing": "プッシュアウェイ〜スイングのタイミング評価（40〜70文字）",',
-    '    "swing": "バックスイングの高さ・軌道・肩の開きの評価（40〜70文字）",',
-    '    "release": "リリース時の手首・前傾・ボールの転がり評価（40〜70文字）",',
-    '    "finish": "スライド・体幹バランス・フォロースルーの評価（40〜70文字）"',
-    '  },',
-    '  "strengths": ["良い点・強み1（簡潔に）", "良い点・強み2"],',
-    '  "improvements": ["伸びしろ・改善ポイント1（簡潔に）", "伸びしろ・改善ポイント2"],',
-    '  "advice": "次回の練習ですぐ意識できる実践的なワンポイントアドバイス（日本語100〜150文字）",',
-    '  "ballRecommendation": "この投球タイプに相性の良いボール傾向（カバー・コア・表面仕上げの目安、60〜100文字）"',
-    '}',
-    '注意: 画像から見えにくい項目がある場合も、写っている範囲から無理のない丁寧な表現でプロの視点からコメントしてください。'
-  ].filter(Boolean).join('\n');
+  const analysisMode = String(data.analysisMode || 'form');
+  const videoDuration = Number(data.videoDuration || 0);
+  const frameTimestamps = Array.isArray(data.frameTimestamps) ? data.frameTimestamps : [];
 
+  const prompt = (analysisMode === 'ball')
+    ? [
+        'あなたはプロボウリングコーチ兼ボールモーション解析アナリストです。',
+        '以下の画像は、プレイヤー「' + player + '」のボール中心の投球動画（総時間: ' + (videoDuration ? videoDuration.toFixed(2) + '秒' : '不明') + '）から時系列順に抽出した連続分解写真（' + frames.length + 'コマ）です。',
+        (frameTimestamps.length ? '各コマの経過秒数: ' + frameTimestamps.map((t, i) => '#' + (i + 1) + '=' + Number(t).toFixed(2) + 's').join(', ') : ''),
+        (note ? 'プレイヤーからの補足情報: ' + note : ''),
+        '各コマのボール位置（ファールライン〜矢印15ft〜ブレイクポイント〜ピン60ft）と経過秒数、ボールの模様・指穴・テープ・ロゴの回転変化から、スピード・おおよその回転数・アクシスチルト・アクシスローテーション・軌道特性を詳細推定し、以下のJSON形式のみで返してください。',
+        '{',
+        '  "style": "球質タイプ（例: スピードドミナント / マッチド（バランス型） / レブドミナント / ストローカー球質 / クランカー球質 等）",',
+        '  "hand": "回転方向・利き手（例: 右投げフック / 左投げフック / バックアップ 等）",',
+        '  "speedLevel": "推定球速（例: 約25〜27 km/h）",',
+        '  "revLevel": "推定回転数（例: 約320〜360 RPM）",',
+        '  "summary": "ボールの動き全体の特徴まとめ（スキッド・フッキング・バックエンドの強さ、80〜130文字）",',
+        '  "ballMetrics": {',
+        '    "speedKmh": "推定球速（例: 約25.5〜27.0 km/h ※リリース〜ピン到達時間から推定）",',
+        '    "rpmEstimate": "推定回転数（例: 約330〜370 RPM ※フレーム間の回転進みから推定）",',
+        '    "axisTiltDeg": "推定アクシスチルト（例: 約12°〜18° / 中チルト）",',
+        '    "axisRotationDeg": "推定アクシスローテーション（例: 約45°〜60°）",',
+        '    "papTendency": "PAP・トラックの傾向（例: 標準〜やや高めトラック / オイルリングの角度から推定）",',
+        '    "skidHookRoll": "スキッド・フック・ロールの移行評価（例: 40ft付近までスキッドし、奥で力強くロールアウト等）",',
+        '    "hookBoards": "おおよその曲がり幅（例: 約8〜12枚）",',
+        '    "entryAngle": "ポケット入射角・ピンアクション傾向（例: 入射角は適切でピン飛び良好 等）"',
+        '  },',
+        '  "checks": {',
+        '    "approach": "リリース直後のロフト・着床の安定性（40〜70文字）",',
+        '    "timing": "スキッド区間の伸びとオイル耐性の観察（40〜70文字）",',
+        '    "swing": "ミッドレーンでの立ち上がり（フック開始位置）評価（40〜70文字）",',
+        '    "release": "回転軸（チルト・ローテーション）の安定性評価（40〜70文字）",',
+        '    "finish": "バックエンドのキレとロールアウト有無の評価（40〜70文字）"',
+        '  },',
+        '  "strengths": ["ボールモーションの強み1", "ボールモーションの強み2"],',
+        '  "improvements": ["さらにピンアクション・再現性を高める課題1", "課題2"],',
+        '  "advice": "球速・回転数・チルトを踏まえた実践的な調整アドバイス（100〜150文字）",',
+        '  "ballRecommendation": "この球質（球速/RPM/チルト）に合うボール傾向・推奨ドリルレイアウトや表面番手の目安（80〜120文字）"',
+        '}',
+        '注意: 動画画質や角度で見えにくい数値は「約◯◯〜◯◯（推定）」のように誠実なレンジ表記でプロの視点から回答してください。'
+      ].filter(Boolean).join('\n')
+    : [
+        'あなたはプロボウリングコーチです。',
+        '以下の画像は、ボウリングプレイヤー「' + player + '」の投球動画から時系列順に抽出した連続分解写真（' + frames.length + 'コマ）です。',
+        (note ? 'プレイヤーからの補足情報: ' + note : ''),
+        '画像から読み取れるフォームの特徴・詳細データ・実践的なアドバイスを分析し、以下のJSON形式のみで返してください。',
+        '{',
+        '  "style": "投球タイプ（例: ストローカー / トゥイーナー / クランカー / 両手投げ（ツーハンド） / ローダウン 等）",',
+        '  "hand": "利き手・投げ方（例: 右投げ（片手） / 左投げ（片手） / 両手投げ（右） 等）",',
+        '  "speedLevel": "球速の傾向（例: 速め / やや速め / 標準 / ややゆったり）",',
+        '  "revLevel": "回転の傾向（例: 高回転 / やや高回転 / 中回転 / ナチュラル）",',
+        '  "summary": "このプレイヤーのフォーム全体の印象と特徴（日本語80〜130文字）",',
+        '  "checks": {',
+        '    "approach": "アプローチ・歩数・リズムの観察と評価（40〜70文字）",',
+        '    "timing": "プッシュアウェイ〜スイングのタイミング評価（40〜70文字）",',
+        '    "swing": "バックスイングの高さ・軌道・肩の開きの評価（40〜70文字）",',
+        '    "release": "リリース時の手首・前傾・ボールの転がり評価（40〜70文字）",',
+        '    "finish": "スライド・体幹バランス・フォロースルーの評価（40〜70文字）"',
+        '  },',
+        '  "strengths": ["良い点・強み1（簡潔に）", "良い点・強み2"],',
+        '  "improvements": ["伸びしろ・改善ポイント1（簡潔に）", "伸びしろ・改善ポイント2"],',
+        '  "advice": "次回の練習ですぐ意識できる実践的なワンポイントアドバイス（日本語100〜150文字）",',
+        '  "ballRecommendation": "この投球タイプに相性の良いボール傾向（カバー・コア・表面仕上げの目安、60〜100文字）"',
+        '}',
+        '注意: 画像から見えにくい項目がある場合も、写っている範囲から無理のない丁寧な表現でプロの視点からコメントしてください。'
+      ].filter(Boolean).join('\n');
+
+  const maxFrames = analysisMode === 'ball' ? 10 : 8;
   const parts = [{ text: prompt }];
-  frames.slice(0, 8).forEach(f => {
+  frames.slice(0, maxFrames).forEach(f => {
     const b64 = String(f || '').split(',')[1];
     if (b64) {
       parts.push({ inline_data: { mime_type: 'image/jpeg', data: b64 } });
@@ -749,7 +796,7 @@ function handleThrowingFormAnalyze_(ss, data) {
   const parsed = callGeminiJson_(apiKey, parts);
 
   // スプレッドシートの1セル上限(50,000文字)を超えないようサムネイル配列を安全に収める
-  let thumbs = Array.isArray(data.thumbs) ? data.thumbs.slice(0, 8) : [];
+  let thumbs = Array.isArray(data.thumbs) ? data.thumbs.slice(0, maxFrames) : [];
   let thumbsStr = JSON.stringify(thumbs);
   while (thumbs.length > 0 && thumbsStr.length > 46000) {
     thumbs.pop();
@@ -759,6 +806,8 @@ function handleThrowingFormAnalyze_(ss, data) {
   const tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
   const todayStr = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
   const detailsObj = {
+    mode: analysisMode,
+    ballMetrics: parsed.ballMetrics || null,
     checks: parsed.checks || {},
     strengths: Array.isArray(parsed.strengths) ? parsed.strengths : [],
     improvements: Array.isArray(parsed.improvements) ? parsed.improvements : [],
@@ -822,6 +871,313 @@ function handleUpdateFormVideoUrl_(ss, data) {
     status: 'ok',
     formAnalyses: readSheetObjects_(sheet).reverse()
   });
+}
+
+function getOrCreateAiMonthlyReportSheet_(ss) {
+  let sheet = ss.getSheetByName('AI月次レポート');
+  if (!sheet) {
+    sheet = ss.insertSheet('AI月次レポート');
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(['対象年月', 'プレイヤー名', '生成日時', '集計サマリーJSON', 'AI分析コメント']);
+  }
+  return sheet;
+}
+
+function handleGetMonthlyAiReport_(ss, data) {
+  const player = String(data.player || '').trim();
+  const targetYm = String(data.targetYm || '').trim();
+  const sheet = getOrCreateAiMonthlyReportSheet_(ss);
+  const rows = readSheetObjects_(sheet).reverse();
+  if (player && targetYm) {
+    const found = rows.find(r => String(r['対象年月'] || '').trim() === targetYm && String(r['プレイヤー名'] || '').trim() === player);
+    return jsonOut_({ status: 'ok', report: found || null });
+  }
+  if (player) {
+    const list = rows.filter(r => String(r['プレイヤー名'] || '').trim() === player);
+    return jsonOut_({ status: 'ok', reports: list });
+  }
+  return jsonOut_({ status: 'ok', reports: rows });
+}
+
+function calcGameScoreGas_(game) {
+  const frames = (game && Array.isArray(game.frames)) ? game.frames : [];
+  const allRolls = [];
+  frames.forEach(f => (f.rolls || []).forEach(r => allRolls.push(Number(r || 0))));
+  let rollIdx = 0, running = 0;
+  for (let f = 0; f < 10; f++) {
+    const r = (frames[f] && Array.isArray(frames[f].rolls)) ? frames[f].rolls : [];
+    if (f < 9) {
+      if (r[0] === 10) {
+        if (allRolls[rollIdx + 1] !== undefined && allRolls[rollIdx + 2] !== undefined) {
+          running += 10 + allRolls[rollIdx + 1] + allRolls[rollIdx + 2];
+        }
+        rollIdx += 1;
+      } else if (r.length === 2) {
+        if (r[0] + r[1] === 10) {
+          if (allRolls[rollIdx + 2] !== undefined) running += 10 + allRolls[rollIdx + 2];
+        } else {
+          running += r[0] + r[1];
+        }
+        rollIdx += 2;
+      } else {
+        rollIdx += r.length;
+      }
+    } else {
+      if ((r[0] === 10 || (r[0] + (r[1] || 0) === 10)) && r.length === 3) {
+        running += r[0] + r[1] + r[2];
+      } else if (r.length === 2 && r[0] + r[1] < 10) {
+        running += r[0] + r[1];
+      }
+    }
+  }
+  return running;
+}
+
+function buildMonthlyPlayerSummaries_(allRecords, targetYm) {
+  const byPlayer = {};
+  (allRecords || []).forEach(r => {
+    const dStr = String(r.date || '').trim().replace(/\//g, '-');
+    if (dStr.slice(0, 7) !== targetYm) return;
+    const player = String(r.player || '').trim();
+    if (!player) return;
+    if (!byPlayer[player]) byPlayer[player] = [];
+    byPlayer[player].push(r);
+  });
+
+  const summaries = {};
+  Object.keys(byPlayer).forEach(player => {
+    const recs = byPlayer[player];
+    let gamesCount = 0, totalPins = 0, highGame = 0;
+    let strikes = 0, strikeChances = 0, spares = 0, spareChances = 0;
+    let tenPinChances = 0, tenPinConverted = 0, splits = 0, firstRolls = 0;
+    let nonStrikeWithLeaves = 0;
+    const pinLeaveCounts = { 1:0, 2:0, 3:0, 4:0, 5:0, 6:0, 7:0, 8:0, 9:0, 10:0 };
+    const ballStats = {};
+    const condStats = {};
+
+    recs.forEach(r => {
+      const condType = String(r.condType || classifyCondition_(r.condLength || '', r.condRatio || '') || '不明');
+      let parsedGames = [];
+      try {
+        const gs = typeof r.gamesJson === 'string' ? JSON.parse(r.gamesJson) : (r.gamesJson || []);
+        if (Array.isArray(gs) && gs.length > 0 && gs[0] && Array.isArray(gs[0].frames)) {
+          parsedGames = gs;
+        }
+      } catch (e) {}
+
+      if (parsedGames.length > 0) {
+        parsedGames.forEach(g => {
+          const sc = calcGameScoreGas_(g);
+          gamesCount++;
+          totalPins += sc;
+          if (sc > highGame) highGame = sc;
+
+          const bName = String(g.ball || '未指定').trim() || '未指定';
+          if (!ballStats[bName]) ballStats[bName] = { games: 0, pins: 0 };
+          ballStats[bName].games++;
+          ballStats[bName].pins += sc;
+
+          if (!condStats[condType]) condStats[condType] = { games: 0, pins: 0 };
+          condStats[condType].games++;
+          condStats[condType].pins += sc;
+
+          (g.frames || []).forEach((fr, fi) => {
+            const rolls = fr.rolls || [];
+            const leaves = fr.leaves || [];
+            const sp = fr.splits || [];
+            if (fi < 9) {
+              if (rolls.length > 0) {
+                firstRolls++;
+                strikeChances++;
+                if (sp[0]) splits++;
+                if (rolls[0] === 10) {
+                  strikes++;
+                } else {
+                  const l0 = Array.isArray(leaves[0]) ? leaves[0] : [];
+                  if (l0.length > 0) {
+                    nonStrikeWithLeaves++;
+                    l0.forEach(p => { if (pinLeaveCounts[p] !== undefined) pinLeaveCounts[p]++; });
+                  }
+                  if (rolls.length === 2) {
+                    spareChances++;
+                    const isSpare = (rolls[0] + rolls[1] === 10);
+                    if (isSpare) spares++;
+                    if (l0.length === 1 && l0[0] === 10) {
+                      tenPinChances++;
+                      if (isSpare) tenPinConverted++;
+                    }
+                  }
+                }
+              }
+            } else {
+              if (rolls.length > 0) {
+                firstRolls++;
+                strikeChances++;
+                if (sp[0]) splits++;
+                if (rolls[0] === 10) {
+                  strikes++;
+                } else {
+                  const l0 = Array.isArray(leaves[0]) ? leaves[0] : [];
+                  if (l0.length > 0) {
+                    nonStrikeWithLeaves++;
+                    l0.forEach(p => { if (pinLeaveCounts[p] !== undefined) pinLeaveCounts[p]++; });
+                  }
+                  if (rolls.length >= 2) {
+                    spareChances++;
+                    const isSpare = (rolls[0] + rolls[1] === 10);
+                    if (isSpare) spares++;
+                    if (l0.length === 1 && l0[0] === 10) {
+                      tenPinChances++;
+                      if (isSpare) tenPinConverted++;
+                    }
+                  }
+                }
+              }
+            }
+          });
+        });
+      } else {
+        const gc = Math.max(1, Number(r.gamesCount || 1));
+        const scTot = Number(r.scratchTotal || 0);
+        gamesCount += gc;
+        totalPins += scTot;
+        if (Number(r.highGame || 0) > highGame) highGame = Number(r.highGame || 0);
+        if (!condStats[condType]) condStats[condType] = { games: 0, pins: 0 };
+        condStats[condType].games += gc;
+        condStats[condType].pins += scTot;
+      }
+    });
+
+    const topLeavePins = Object.keys(pinLeaveCounts)
+      .map(k => ({
+        pin: Number(k),
+        count: pinLeaveCounts[k],
+        rate: nonStrikeWithLeaves ? Math.round((pinLeaveCounts[k] / nonStrikeWithLeaves) * 100) + '%' : '0%'
+      }))
+      .filter(x => x.count > 0)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+
+    const byBall = Object.keys(ballStats)
+      .map(k => ({
+        ball: k,
+        games: ballStats[k].games,
+        average: Number((ballStats[k].pins / ballStats[k].games).toFixed(1))
+      }))
+      .sort((a, b) => b.games - a.games)
+      .slice(0, 6);
+
+    const byCondition = Object.keys(condStats)
+      .map(k => ({
+        condition: k,
+        games: condStats[k].games,
+        average: Number((condStats[k].pins / condStats[k].games).toFixed(1))
+      }))
+      .sort((a, b) => b.games - a.games);
+
+    summaries[player] = {
+      targetYm: targetYm,
+      player: player,
+      seriesCount: recs.length,
+      gamesCount: gamesCount,
+      average: gamesCount ? Number((totalPins / gamesCount).toFixed(1)) : 0,
+      highGame: highGame,
+      strikeRate: strikeChances ? Math.round((strikes / strikeChances) * 100) + '%' : '-',
+      spareRate: spareChances ? Math.round((spares / spareChances) * 100) + '%' : '-',
+      tenPinRate: tenPinChances ? Math.round((tenPinConverted / tenPinChances) * 100) + '%' : '-',
+      splitRate: firstRolls ? Math.round((splits / firstRolls) * 100) + '%' : '-',
+      nonStrikeFramesWithPinData: nonStrikeWithLeaves,
+      topLeavePins: topLeavePins,
+      byBall: byBall,
+      byCondition: byCondition
+    };
+  });
+
+  return summaries;
+}
+
+/**
+ * 毎月1日に時間主導型トリガーで自動実行する月次AIコーチングレポート生成関数
+ * @param {string} targetYmOptional 省略時は先月（YYYY-MM）を自動対象。手動テスト時は '2026-11' のように指定可能。
+ */
+function generateMonthlyAiReports(targetYmOptional) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
+  let targetYm = String(targetYmOptional || '').trim();
+  if (!/^\d{4}-\d{2}$/.test(targetYm)) {
+    const now = new Date();
+    const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    targetYm = Utilities.formatDate(prevMonth, tz, 'yyyy-MM');
+  }
+
+  const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  if (!apiKey) {
+    throw new Error('スクリプトプロパティに GEMINI_API_KEY が設定されていません');
+  }
+
+  const scores = readSheetObjects_(getOrCreateScoresSheet_(ss));
+  const summaries = buildMonthlyPlayerSummaries_(scores, targetYm);
+  const playerNames = Object.keys(summaries);
+  if (!playerNames.length) {
+    Logger.log('対象年月 ' + targetYm + ' のスコアデータがありません。');
+    return { targetYm: targetYm, generated: 0, skipped: 0 };
+  }
+
+  const reportSheet = getOrCreateAiMonthlyReportSheet_(ss);
+  const existingRows = readSheetObjects_(reportSheet);
+  const existingKeys = new Set(
+    existingRows.map(r => String(r['対象年月'] || '').trim() + '||' + String(r['プレイヤー名'] || '').trim())
+  );
+
+  let generated = 0;
+  let skipped = 0;
+
+  playerNames.forEach(player => {
+    const key = targetYm + '||' + player;
+    if (existingKeys.has(key)) {
+      Logger.log('スキップ（生成済み）: ' + key);
+      skipped++;
+      return;
+    }
+
+    const summary = summaries[player];
+    const prompt = [
+      'あなたはプロボウリングコーチです。',
+      '以下はプレイヤー「' + player + '」の ' + targetYm + '（先月）の事前集計スタッツです。',
+      'このデータをもとに、実践的でわかりやすい月次コーチングレポートを以下のJSON形式のみで日本語出力してください。',
+      '{',
+      '  "overview": "① 先月の総評（成績・ストライク/スペアのバランス・良かった点、120〜180文字）",',
+      '  "pocketAndCarrydown": "② 残ピン傾向から見るポケット入射角・キャリーダウンの課題（残ピンTOP5や10ピン率から読み取れるレーン攻略・入射角の分析、130〜200文字）",',
+      '  "nextMonthAction": "③ 今月の改善アクションとボール選択の提案（ボール別・オイル長さ別成績を踏まえた具体的な練習テーマとボール運用提案、130〜200文字）"',
+      '}',
+      '',
+      '【先月サマリーデータ】',
+      JSON.stringify(summary)
+    ].join('\n');
+
+    const aiRes = callGeminiJson_(apiKey, [{ text: prompt }]);
+    const commentObj = {
+      overview: aiRes.overview || '',
+      pocketAndCarrydown: aiRes.pocketAndCarrydown || '',
+      nextMonthAction: aiRes.nextMonthAction || ''
+    };
+
+    withScriptLock_(() => {
+      reportSheet.appendRow([
+        targetYm,
+        player,
+        Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm:ss'),
+        JSON.stringify(summary),
+        JSON.stringify(commentObj)
+      ]);
+    });
+    existingKeys.add(key);
+    generated++;
+    Logger.log('生成完了: ' + key);
+  });
+
+  return { targetYm: targetYm, generated: generated, skipped: skipped };
 }
 
 // 初回のみApps Scriptエディタから「実行」して外部通信（Gemini API）の権限を許可するための関数

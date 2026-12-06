@@ -113,6 +113,44 @@
       background: rgba(139,92,246,0.1); border: 1px solid rgba(139,92,246,0.35);
       border-radius: 8px; padding: 8px 10px; margin-top: 6px; font-size: 11px;
     }
+    .ball-metric-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0;
+    }
+    .ball-metric-box {
+      background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.28);
+      border-radius: 8px; padding: 7px 8px;
+    }
+    .ball-metric-lbl { font-size: 10px; color: var(--text-dim); font-weight: 700; }
+    .ball-metric-val { font-size: 13px; font-weight: 900; color: #7dd3fc; margin-top: 2px; }
+    .heatmap-wrap {
+      display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0 6px;
+    }
+    .heatmap-row {
+      display: flex; justify-content: center; gap: 10px;
+    }
+    .heatmap-pin {
+      width: 58px; height: 58px; border-radius: 50%;
+      border: 2px solid rgba(148,163,184,0.35);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; transition: transform 0.15s;
+    }
+    .heatmap-pin-num { font-size: 10px; font-weight: 800; opacity: 0.9; line-height: 1; }
+    .heatmap-pin-pct { font-size: 13px; font-weight: 900; line-height: 1.15; }
+    .heatmap-pin-cnt { font-size: 9px; opacity: 0.85; line-height: 1; }
+    .heatmap-legend {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      font-size: 10px; color: var(--text-dim); margin-top: 6px; flex-wrap: wrap;
+    }
+    .heatmap-swatch {
+      display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; margin-right: 3px;
+    }
+    .ai-report-sec {
+      background: var(--bg); border: 1px solid var(--surface2); border-radius: 10px;
+      padding: 10px; margin-bottom: 8px; font-size: 12px; line-height: 1.6;
+    }
+    .ai-report-sec-title {
+      font-size: 12px; font-weight: 900; color: var(--primary); margin-bottom: 4px;
+    }
     .nav-item.active {
       background: rgba(56, 189, 248, 0.18);
       border-color: var(--primary);
@@ -645,7 +683,7 @@
           <button type="button" class="btn-sm" onclick="exportCsv('shared')">📥 全履歴CSV</button>
         </div>
       </div>
-      <div class="grid-3" style="margin-bottom:10px;">
+      <div class="grid-3" style="margin-bottom:8px;">
         <div>
           <label>対象プレイヤー</label>
           <select id="statsPlayerSelect" onchange="renderStats()"></select>
@@ -663,9 +701,49 @@
           <select id="statsMonthSelect" onchange="renderStats()"></select>
         </div>
       </div>
+      <div id="statsExtraFilters" class="grid-2" style="margin-bottom:10px;">
+        <div>
+          <label>オイル長さ区分</label>
+          <select id="statsCondFilter" onchange="renderStats()">
+            <option value="ALL">すべてのコンディション</option>
+            <option value="HOUSE">ハウス（スポコン以外）</option>
+            <option value="ショート">ショート</option>
+            <option value="ミドル">ミドル</option>
+            <option value="ロング">ロング</option>
+            <option value="スポコンS">スポコンS</option>
+            <option value="スポコンM">スポコンM</option>
+            <option value="スポコンL">スポコンL</option>
+          </select>
+        </div>
+        <div>
+          <label>使用ボール</label>
+          <select id="statsBallFilter" onchange="renderStats()">
+            <option value="ALL">すべてのボール</option>
+          </select>
+        </div>
+      </div>
       <div id="statsSummaryNote" style="font-size:11px; color:var(--text-dim); margin-bottom:8px;"></div>
       <div class="stat-grid" id="statsGrid"></div>
     </div>
+
+    <!-- 1投目残ピン傾向ヒートマップ（ゼロレイテンシ・フロント集計） -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+        <h4 style="margin:0; font-size:14px;">🎯 1投目残ピン傾向ヒートマップ</h4>
+        <span id="heatmapSampleInfo" style="font-size:10px; color:var(--text-dim);"></span>
+      </div>
+      <div id="pinHeatmapContainer"></div>
+    </div>
+
+    <!-- AI月次自動コーチングレポート（スプレッドシートキャッシュ表示） -->
+    <div class="card" id="aiMonthlyReportCard" style="border-color:rgba(56,189,248,0.4);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
+        <h4 style="margin:0; font-size:14px;">🤖 AI月次コーチングレポート</h4>
+        <span id="aiReportMonthBadge" class="pill-tag" style="display:none;"></span>
+      </div>
+      <div id="aiMonthlyReportBody" style="font-size:12px; color:var(--text-dim);">データを読み込み中です...</div>
+    </div>
+
     <div class="card">
       <h4 id="statsChartTitle" style="margin:0 0 8px; font-size:13px;">📈 月別アベレージ推移</h4>
       <div id="seriesBarChart"></div>
@@ -735,10 +813,14 @@
   <div id="tab-players" class="section">
     <div class="card" style="border-color:rgba(56,189,248,0.45);">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <h3 style="margin:0; font-size:15px;">🎬 投球動画からAIフォーム解析</h3>
+        <h3 style="margin:0; font-size:15px;">🎬 投球動画からAIフォーム・ボール詳細解析</h3>
         <button type="button" class="btn-sm" onclick="openPlayerModal()">＋ 新規選手登録</button>
       </div>
-      <p style="font-size:11px; color:var(--text-dim); margin:0 0 10px;">
+      <div class="sub-tabs" style="margin-bottom:8px;">
+        <button type="button" id="videoModeForm" class="sub-tab active" onclick="setVideoAnalysisMode('form')">🧍 全身フォーム解析</button>
+        <button type="button" id="videoModeBall" class="sub-tab" onclick="setVideoAnalysisMode('ball')">🎳 ボール軌道・回転詳細</button>
+      </div>
+      <p id="videoModeDesc" style="font-size:11px; color:var(--text-dim); margin:0 0 10px;">
         投球動画を選ぶと、自動で6コマの連続分解写真を抽出してAIが投球タイプ・フォーム詳細・アドバイスを判定し、プレイヤー情報へ保存します。
       </p>
 
@@ -749,7 +831,7 @@
         </div>
         <div>
           <label>補足メモ（任意）</label>
-          <input type="text" id="formPlayerNote" placeholder="例: 15P / 右投げ / 課題など" />
+          <input type="text" id="formPlayerNote" placeholder="例: 15P / 使用ボール名 / テープあり等" />
         </div>
       </div>
 
@@ -760,7 +842,7 @@
 
       <div class="row-inline" style="margin-bottom:8px;">
         <label class="btn-primary" style="text-align:center; flex:1; margin:0; cursor:pointer;">
-          🎥 投球動画を選択してAIフォーム解析
+          <span id="videoUploadBtnLabel">🎥 投球動画を選択してAIフォーム解析</span>
           <input type="file" accept="video/*" style="display:none;" onchange="handleThrowingVideoUpload(event)" />
         </label>
       </div>
@@ -1069,6 +1151,16 @@ const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyb8KpDTj6yJ142
 
 const APP_CHANGELOG = [
   {
+    version: 'v2.3',
+    date: '2026-12-06',
+    title: 'ボール中心動画詳細解析・1投目残ピンヒートマップ・AI月次コーチングレポートを追加',
+    items: [
+      '「👤 選手」タブの投球動画解析に「🎳 ボール軌道・回転詳細」モード（10コマ経過秒数付き抽出）を追加し、推定球速・推定回転数(RPM)・アクシスチルト・ローテーション・曲がり幅を詳細解析できるようになりました',
+      '「📊 スタッツ」タブに「🎯 1投目残ピン傾向ヒートマップ」とオイル長さ区分・使用ボール別フィルターを追加しました（ゼロレイテンシでリアルタイム描画）',
+      '「📊 スタッツ」タブに毎月1日自動生成・キャッシュ表示方式の「🤖 AI月次コーチングレポート」を追加しました'
+    ]
+  },
+  {
     version: 'v2.2',
     date: '2026-12-06',
     title: 'フレーム直接修正・順位トータルスコア表示・12月新作ボール追加',
@@ -1255,6 +1347,7 @@ function init() {
       if (!Array.isArray(state.balls)) state.balls = [];
       if (!Array.isArray(state.players)) state.players = [];
       if (!Array.isArray(state.formAnalyses)) state.formAnalyses = [];
+      if (!Array.isArray(state.aiMonthlyReports)) state.aiMonthlyReports = [];
       if (!state.centers || !state.centers.length) state.centers = DEFAULT_CENTERS;
       if (!state.ballMaster) state.ballMaster = [];
     } catch (e) {}
@@ -2305,7 +2398,29 @@ function escapeHtmlBasic(str) {
   return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function extractVideoFrames(file, frameCount) {
+let videoAnalysisMode = 'form';
+
+function setVideoAnalysisMode(mode) {
+  videoAnalysisMode = (mode === 'ball') ? 'ball' : 'form';
+  const bForm = document.getElementById('videoModeForm');
+  const bBall = document.getElementById('videoModeBall');
+  const desc = document.getElementById('videoModeDesc');
+  const lbl = document.getElementById('videoUploadBtnLabel');
+  if (bForm) bForm.classList.toggle('active', videoAnalysisMode === 'form');
+  if (bBall) bBall.classList.toggle('active', videoAnalysisMode === 'ball');
+  if (desc) {
+    desc.textContent = (videoAnalysisMode === 'ball')
+      ? 'ボールを中心に撮影した投球動画から10コマ（経過秒数付き）を高密度抽出し、推定球速(km/h)・推定回転数(RPM)・アクシスチルト・アクシスローテーション・曲がり幅・おすすめレイアウトまで詳細解析します。'
+      : '投球動画を選ぶと、自動で6コマの連続分解写真を抽出してAIが投球タイプ・フォーム詳細・アドバイスを判定し、プレイヤー情報へ保存します。';
+  }
+  if (lbl) {
+    lbl.textContent = (videoAnalysisMode === 'ball')
+      ? '🎳 ボール中心の投球動画を選択して詳細解析（球速/RPM/チルト）'
+      : '🎥 投球動画を選択してAIフォーム解析';
+  }
+}
+
+function extractVideoFrames(file, frameCount, stampTime) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const video = document.createElement('video');
@@ -2340,24 +2455,25 @@ function extractVideoFrames(file, frameCount) {
 
       const vw = video.videoWidth || 640;
       const vh = video.videoHeight || 360;
-      const aiMaxW = 480;
+      const aiMaxW = stampTime ? 520 : 480;
       const aiScale = Math.min(1, aiMaxW / vw);
       const aiCanvas = document.createElement('canvas');
       aiCanvas.width = Math.max(160, Math.round(vw * aiScale));
       aiCanvas.height = Math.max(90, Math.round(vh * aiScale));
       const aiCtx = aiCanvas.getContext('2d');
 
-      const thMaxW = 180;
+      const thMaxW = stampTime ? 150 : 180;
       const thScale = Math.min(1, thMaxW / vw);
       const thCanvas = document.createElement('canvas');
-      thCanvas.width = Math.max(90, Math.round(vw * thScale));
-      thCanvas.height = Math.max(50, Math.round(vh * thScale));
+      thCanvas.width = Math.max(84, Math.round(vw * thScale));
+      thCanvas.height = Math.max(48, Math.round(vh * thScale));
       const thCtx = thCanvas.getContext('2d');
 
       const aiFrames = [];
       const thumbs = [];
-      const startT = duration * 0.10;
-      const endT = duration * 0.92;
+      const timestamps = [];
+      const startT = duration * (stampTime ? 0.05 : 0.10);
+      const endT = duration * (stampTime ? 0.95 : 0.92);
       const step = frameCount > 1 ? (endT - startT) / (frameCount - 1) : 0;
 
       const seekTo = (t) => new Promise((resSeek) => {
@@ -2371,7 +2487,7 @@ function extractVideoFrames(file, frameCount) {
         const tOut = setTimeout(finish, 2500);
         video.onseeked = () => { clearTimeout(tOut); finish(); };
         try {
-          video.currentTime = Math.min(duration - 0.05, Math.max(0.05, t));
+          video.currentTime = Math.min(duration - 0.04, Math.max(0.04, t));
         } catch (e) {
           clearTimeout(tOut);
           finish();
@@ -2382,13 +2498,23 @@ function extractVideoFrames(file, frameCount) {
         for (let i = 0; i < frameCount; i++) {
           const t = startT + step * i;
           await seekTo(t);
+          const actualT = Number(video.currentTime || t);
+          timestamps.push(Number(actualT.toFixed(2)));
           aiCtx.drawImage(video, 0, 0, aiCanvas.width, aiCanvas.height);
+          if (stampTime) {
+            const tag = '#' + (i + 1) + ' ' + actualT.toFixed(2) + 's';
+            aiCtx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            aiCtx.fillRect(6, 6, 86, 20);
+            aiCtx.fillStyle = '#38bdf8';
+            aiCtx.font = 'bold 12px monospace';
+            aiCtx.fillText(tag, 10, 20);
+          }
           thCtx.drawImage(video, 0, 0, thCanvas.width, thCanvas.height);
-          aiFrames.push(aiCanvas.toDataURL('image/jpeg', 0.72));
-          thumbs.push(thCanvas.toDataURL('image/jpeg', 0.58));
+          aiFrames.push(aiCanvas.toDataURL('image/jpeg', stampTime ? 0.74 : 0.72));
+          thumbs.push(thCanvas.toDataURL('image/jpeg', stampTime ? 0.52 : 0.58));
         }
         cleanup();
-        resolve({ aiFrames, thumbs });
+        resolve({ aiFrames, thumbs, duration, timestamps });
       } catch (err) {
         cleanup();
         reject(err);
@@ -2414,12 +2540,16 @@ async function handleThrowingVideoUpload(e) {
   const videoUrl = (document.getElementById('formVideoUrl') && document.getElementById('formVideoUrl').value.trim()) || '';
   const statusEl = document.getElementById('formUploadStatus');
   const prevEl = document.getElementById('formExtractedPreview');
+  const isBallMode = (videoAnalysisMode === 'ball');
+  const frameCount = isBallMode ? 10 : 6;
 
-  statusEl.textContent = '⏳ 動画から6コマの連続分解写真を抽出中...';
+  statusEl.textContent = isBallMode
+    ? '⏳ ボール軌道動画から10コマ（経過秒数付き）を高密度抽出中...'
+    : '⏳ 動画から6コマの連続分解写真を抽出中...';
   if (prevEl) { prevEl.style.display = 'none'; prevEl.innerHTML = ''; }
 
   try {
-    const { aiFrames, thumbs } = await extractVideoFrames(file, 6);
+    const { aiFrames, thumbs, duration, timestamps } = await extractVideoFrames(file, frameCount, isBallMode);
     if (prevEl) {
       prevEl.style.display = 'flex';
       prevEl.innerHTML = thumbs.map((src, idx) =>
@@ -2427,26 +2557,25 @@ async function handleThrowingVideoUpload(e) {
       ).join('');
     }
 
-    statusEl.textContent = '🤖 6コマを抽出しました！AIプロコーチがフォーム詳細＆アドバイスを解析中...';
-    let json = await gasPost({
+    statusEl.textContent = isBallMode
+      ? '🤖 10コマを抽出しました！AIが球速・RPM・アクシスチルト・軌道詳細を解析中...'
+      : '🤖 6コマを抽出しました！AIプロコーチがフォーム詳細＆アドバイスを解析中...';
+    const reqBody = {
       action: 'analyzeThrowingForm',
+      analysisMode: videoAnalysisMode,
       player: player,
       frames: aiFrames,
       thumbs: thumbs,
+      videoDuration: duration,
+      frameTimestamps: timestamps,
       videoUrl: videoUrl,
       note: note
-    });
+    };
+    let json = await gasPost(reqBody);
     if (json.status !== 'ok' && isRetryableAiError(json.message)) {
       statusEl.textContent = '⏳ AIサーバー混雑中のため、2秒後に自動で再試行しています...';
       await new Promise(r => setTimeout(r, 2200));
-      json = await gasPost({
-        action: 'analyzeThrowingForm',
-        player: player,
-        frames: aiFrames,
-        thumbs: thumbs,
-        videoUrl: videoUrl,
-        note: note
-      });
+      json = await gasPost(reqBody);
     }
 
     if (json.status !== 'ok') {
@@ -2461,8 +2590,8 @@ async function handleThrowingVideoUpload(e) {
     if (document.getElementById('formVideoUrl')) document.getElementById('formVideoUrl').value = '';
     saveLocalState();
     renderPlayerProfiles();
-    statusEl.textContent = '✅ ' + player + ' さんのフォーム解析＆プロフィール保存が完了しました！';
-    showToast('🎬 AIフォーム解析を保存しました！');
+    statusEl.textContent = '✅ ' + player + ' さんの' + (isBallMode ? 'ボール詳細解析' : 'フォーム解析') + '＆プロフィール保存が完了しました！';
+    showToast(isBallMode ? '🎳 ボール詳細解析を保存しました！' : '🎬 AIフォーム解析を保存しました！');
   } catch (err) {
     statusEl.textContent = '❌ ' + (err && err.message ? err.message : '動画解析中にエラーが発生しました');
   } finally {
@@ -2528,14 +2657,35 @@ function buildFormAnalysisBodyHtml(item, isCompact) {
       ).join('') + '</div><div style="font-size:10px; color:var(--text-dim); margin-top:-2px; margin-bottom:6px;">※コマ画像をタップすると拡大表示できます</div>'
     : '';
 
+  const isBallMode = (details.mode === 'ball') || Boolean(details.ballMetrics);
+  const bm = details.ballMetrics || null;
+  const ballMetricsHtml = bm
+    ? '<div style="margin:8px 0;">' +
+        '<div style="font-size:11px; font-weight:800; color:var(--primary); margin-bottom:4px;">🎳 ボール詳細計測データ（動画推定）</div>' +
+        '<div class="ball-metric-grid">' +
+          '<div class="ball-metric-box"><div class="ball-metric-lbl">⚡ 推定球速</div><div class="ball-metric-val">' + escapeHtmlBasic(bm.speedKmh || item.speedLevel || '-') + '</div></div>' +
+          '<div class="ball-metric-box"><div class="ball-metric-lbl">🌀 推定回転数</div><div class="ball-metric-val">' + escapeHtmlBasic(bm.rpmEstimate || item.revLevel || '-') + '</div></div>' +
+          '<div class="ball-metric-box"><div class="ball-metric-lbl">📐 アクシスチルト</div><div class="ball-metric-val">' + escapeHtmlBasic(bm.axisTiltDeg || '-') + '</div></div>' +
+          '<div class="ball-metric-box"><div class="ball-metric-lbl">🔄 ローテーション</div><div class="ball-metric-val">' + escapeHtmlBasic(bm.axisRotationDeg || '-') + '</div></div>' +
+        '</div>' +
+        '<div class="form-check-grid">' +
+          [
+            ['PAP・トラック傾向', bm.papTendency],
+            ['スキッド / フック / ロール', bm.skidHookRoll],
+            ['曲がり幅（枚数目安）', bm.hookBoards],
+            ['ポケット入射角・ピン飛び', bm.entryAngle]
+          ].filter(r => r[1]).map(r =>
+            '<div class="form-check-row"><div class="form-check-lbl">▸ ' + r[0] + '</div><div>' + escapeHtmlBasic(r[1]) + '</div></div>'
+          ).join('') +
+        '</div>' +
+      '</div>'
+    : '';
+
   const checks = details.checks || {};
-  const checkRows = [
-    ['アプローチ', checks.approach],
-    ['タイミング', checks.timing],
-    ['スイング軌道', checks.swing],
-    ['リリース', checks.release],
-    ['フィニッシュ', checks.finish]
-  ].filter(r => r[1]).map(r =>
+  const checkLabels = isBallMode
+    ? [['リリース・着床', checks.approach], ['スキッド区間', checks.timing], ['フック開始位置', checks.swing], ['回転軸の安定性', checks.release], ['バックエンド・ロール', checks.finish]]
+    : [['アプローチ', checks.approach], ['タイミング', checks.timing], ['スイング軌道', checks.swing], ['リリース', checks.release], ['フィニッシュ', checks.finish]];
+  const checkRows = checkLabels.filter(r => r[1]).map(r =>
     '<div class="form-check-row"><div class="form-check-lbl">▸ ' + r[0] + '</div><div>' + escapeHtmlBasic(r[1]) + '</div></div>'
   ).join('');
 
@@ -2562,9 +2712,10 @@ function buildFormAnalysisBodyHtml(item, isCompact) {
   '</div>';
 
   return '<div>' +
-    '<div style="font-size:10px; color:var(--text-dim); margin-bottom:4px;">📅 解析日: ' + escapeHtmlBasic(formatDateStr(item.date) || item.timestamp || '') + (item.note ? ' / メモ: ' + escapeHtmlBasic(item.note) : '') + '</div>' +
+    '<div style="font-size:10px; color:var(--text-dim); margin-bottom:4px;">📅 解析日: ' + escapeHtmlBasic(formatDateStr(item.date) || item.timestamp || '') + (isBallMode ? ' <span class="pill-tag">🎳 ボール詳細</span>' : ' <span class="pill-tag">🧍 フォーム</span>') + (item.note ? ' / メモ: ' + escapeHtmlBasic(item.note) : '') + '</div>' +
     '<div>' + badges + '</div>' +
     stripHtml +
+    ballMetricsHtml +
     (item.summary ? '<div style="font-size:12px; line-height:1.5; margin:6px 0; color:#f1f5f9;">' + escapeHtmlBasic(item.summary) + '</div>' : '') +
     (isCompact ? '' : '<div class="form-check-grid">' + checkRows + '</div>') +
     strengths +
@@ -3188,12 +3339,209 @@ function aggregateRecordsStats(recordsList) {
   };
 }
 
+function matchesCondFilter(condType, filterVal) {
+  if (!filterVal || filterVal === 'ALL') return true;
+  if (filterVal === 'HOUSE') {
+    return !String(condType || '').includes('スポコン');
+  }
+  return String(condType || '') === filterVal;
+}
+
+function extractGamesFromRecords(recordsList, ballFilter) {
+  const games = [];
+  (recordsList || []).forEach(r => {
+    try {
+      const gs = typeof r.gamesJson === 'string' ? JSON.parse(r.gamesJson) : (r.gamesJson || []);
+      if (Array.isArray(gs)) {
+        gs.forEach(g => {
+          if (!g || !Array.isArray(g.frames)) return;
+          const bName = String(g.ball || '').trim() || '未指定';
+          if (ballFilter && ballFilter !== 'ALL' && bName !== ballFilter) return;
+          games.push(g);
+        });
+      }
+    } catch (e) {}
+  });
+  return games;
+}
+
+function getHeatmapStyleForRate(ratePct, maxPct) {
+  if (!ratePct || ratePct <= 0) {
+    return { bg: 'rgba(15, 23, 42, 0.85)', border: 'rgba(148, 163, 184, 0.25)', color: '#64748b' };
+  }
+  const ratio = maxPct > 0 ? Math.min(1, ratePct / maxPct) : 0;
+  if (ratio >= 0.78) {
+    return { bg: 'rgba(239, 68, 68, 0.85)', border: '#fca5a5', color: '#ffffff' };
+  }
+  if (ratio >= 0.52) {
+    return { bg: 'rgba(249, 115, 22, 0.78)', border: '#fdba74', color: '#ffffff' };
+  }
+  if (ratio >= 0.28) {
+    return { bg: 'rgba(245, 158, 11, 0.65)', border: '#fcd34d', color: '#0f172a' };
+  }
+  return { bg: 'rgba(56, 189, 248, 0.45)', border: '#7dd3fc', color: '#f8fafc' };
+}
+
+function renderPinLeaveHeatmap(gamesList) {
+  const container = document.getElementById('pinHeatmapContainer');
+  const infoEl = document.getElementById('heatmapSampleInfo');
+  if (!container) return;
+
+  const pinCounts = { 1:0, 2:0, 3:0, 4:0, 5:0, 6:0, 7:0, 8:0, 9:0, 10:0 };
+  let totalNonStrike = 0;
+
+  (gamesList || []).forEach(g => {
+    (g.frames || []).forEach((fr, fi) => {
+      const rolls = fr.rolls || [];
+      const leaves = fr.leaves || [];
+      if (fi < 9) {
+        if (rolls.length > 0 && rolls[0] < 10) {
+          const l0 = Array.isArray(leaves[0]) ? leaves[0] : [];
+          if (l0.length > 0) {
+            totalNonStrike++;
+            l0.forEach(p => { if (pinCounts[p] !== undefined) pinCounts[p]++; });
+          }
+        }
+      } else {
+        if (rolls.length > 0 && rolls[0] < 10) {
+          const l0 = Array.isArray(leaves[0]) ? leaves[0] : [];
+          if (l0.length > 0) {
+            totalNonStrike++;
+            l0.forEach(p => { if (pinCounts[p] !== undefined) pinCounts[p]++; });
+          }
+        }
+        if (rolls[0] === 10 && rolls.length > 1 && rolls[1] < 10) {
+          const l1 = Array.isArray(leaves[1]) ? leaves[1] : [];
+          if (l1.length > 0) {
+            totalNonStrike++;
+            l1.forEach(p => { if (pinCounts[p] !== undefined) pinCounts[p]++; });
+          }
+        }
+        if (rolls[0] === 10 && rolls[1] === 10 && rolls.length > 2 && rolls[2] < 10) {
+          const l2 = Array.isArray(leaves[2]) ? leaves[2] : [];
+          if (l2.length > 0) {
+            totalNonStrike++;
+            l2.forEach(p => { if (pinCounts[p] !== undefined) pinCounts[p]++; });
+          }
+        }
+      }
+    });
+  });
+
+  if (infoEl) infoEl.textContent = totalNonStrike > 0 ? ('対象: 非ストライク ' + totalNonStrike + 'フレーム') : '残ピンデータなし';
+
+  if (totalNonStrike === 0) {
+    container.innerHTML = '<div style="font-size:12px; color:var(--text-dim); padding:8px 0;">該当条件の1投目残ピンデータがありません（ピンタップ手入力・CSV取込・ピン図AI読取のスコアが集計対象になります）。</div>';
+    return;
+  }
+
+  const rates = {};
+  let maxPct = 0;
+  for (let p = 1; p <= 10; p++) {
+    const pct = Math.round((pinCounts[p] / totalNonStrike) * 1000) / 10;
+    rates[p] = pct;
+    if (pct > maxPct) maxPct = pct;
+  }
+
+  const rows = [[7, 8, 9, 10], [4, 5, 6], [2, 3], [1]];
+  const gridHtml = '<div class="heatmap-wrap">' + rows.map(row =>
+    '<div class="heatmap-row">' + row.map(p => {
+      const pct = rates[p];
+      const cnt = pinCounts[p];
+      const st = getHeatmapStyleForRate(pct, maxPct);
+      return '<div class="heatmap-pin" style="background:' + st.bg + '; border-color:' + st.border + '; color:' + st.color + ';">' +
+        '<div class="heatmap-pin-num">#' + p + '</div>' +
+        '<div class="heatmap-pin-pct">' + (pct % 1 === 0 ? pct.toFixed(0) : pct.toFixed(1)) + '%</div>' +
+        '<div class="heatmap-pin-cnt">' + cnt + '回</div>' +
+      '</div>';
+    }).join('') + '</div>'
+  ).join('') + '</div>';
+
+  const top5 = Object.keys(pinCounts)
+    .map(k => ({ pin: Number(k), cnt: pinCounts[k], pct: rates[Number(k)] }))
+    .filter(x => x.cnt > 0)
+    .sort((a, b) => b.cnt - a.cnt)
+    .slice(0, 5);
+
+  const top5Html = top5.length
+    ? '<div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:5px; justify-content:center;">' +
+        '<span style="font-size:10px; color:var(--text-dim); align-self:center;">よく残るピンTOP5:</span>' +
+        top5.map((x, idx) => '<span class="pill-tag">' + (idx + 1) + '位: ' + x.pin + '番 (' + x.pct + '% / ' + x.cnt + '回)</span>').join('') +
+      '</div>'
+    : '';
+
+  const legendHtml = '<div class="heatmap-legend">' +
+    '<span><i class="heatmap-swatch" style="background:rgba(56,189,248,0.45);"></i>低</span>' +
+    '<span><i class="heatmap-swatch" style="background:rgba(245,158,11,0.65);"></i>中</span>' +
+    '<span><i class="heatmap-swatch" style="background:rgba(249,115,22,0.78);"></i>高</span>' +
+    '<span><i class="heatmap-swatch" style="background:rgba(239,68,68,0.85);"></i>最多</span>' +
+  '</div>';
+
+  container.innerHTML = gridHtml + legendHtml + top5Html;
+}
+
+function renderMonthlyAiReportCard(targetPlayer, mode, targetMonth) {
+  const card = document.getElementById('aiMonthlyReportCard');
+  const body = document.getElementById('aiMonthlyReportBody');
+  const badge = document.getElementById('aiReportMonthBadge');
+  if (!card || !body) return;
+
+  if (mode === 'current') {
+    card.style.display = 'none';
+    return;
+  }
+  card.style.display = 'block';
+
+  const allReports = Array.isArray(state.aiMonthlyReports) ? state.aiMonthlyReports : [];
+  const playerReports = allReports.filter(r => String(r['プレイヤー名'] || '').trim() === targetPlayer);
+
+  let rep = null;
+  if (mode === 'month' && targetMonth) {
+    rep = playerReports.find(r => String(r['対象年月'] || '').trim() === targetMonth) || null;
+  } else if (playerReports.length > 0) {
+    rep = [...playerReports].sort((a, b) => String(b['対象年月'] || '').localeCompare(String(a['対象年月'] || '')))[0];
+  }
+
+  if (!rep) {
+    if (badge) badge.style.display = 'none';
+    const ymLabel = (mode === 'month' && targetMonth) ? (targetMonth + ' の') : '';
+    body.innerHTML = '<div style="padding:8px; background:rgba(255,255,255,0.03); border-radius:8px; font-size:12px; color:var(--text-dim);">' +
+      escapeHtmlBasic(ymLabel) + 'AI月次コーチングレポートはまだ生成されていません。<br>' +
+      '<span style="font-size:11px;">※毎月1日に先月分のスコア傾向から自動生成され、ここに表示されます。</span>' +
+    '</div>';
+    return;
+  }
+
+  const repYm = String(rep['対象年月'] || '').trim();
+  const genAt = String(rep['生成日時'] || '').trim();
+  if (badge) {
+    badge.style.display = 'inline-block';
+    badge.textContent = repYm + ' レポート';
+  }
+
+  let comment = {};
+  try {
+    comment = typeof rep['AI分析コメント'] === 'string' ? JSON.parse(rep['AI分析コメント']) : (rep['AI分析コメント'] || {});
+  } catch (e) {
+    comment = { overview: String(rep['AI分析コメント'] || '') };
+  }
+
+  body.innerHTML =
+    '<div style="font-size:10px; color:var(--text-dim); margin-bottom:8px;">対象: ' + escapeHtmlBasic(targetPlayer) + ' さん（' + escapeHtmlBasic(repYm) + '） / 生成日時: ' + escapeHtmlBasic(genAt) + '</div>' +
+    (comment.overview ? '<div class="ai-report-sec"><div class="ai-report-sec-title">① 先月の総評</div><div>' + escapeHtmlBasic(comment.overview) + '</div></div>' : '') +
+    (comment.pocketAndCarrydown ? '<div class="ai-report-sec"><div class="ai-report-sec-title">② 残ピン傾向から見るポケット入射角・キャリーダウンの課題</div><div>' + escapeHtmlBasic(comment.pocketAndCarrydown) + '</div></div>' : '') +
+    (comment.nextMonthAction ? '<div class="ai-report-sec" style="border-color:rgba(16,185,129,0.4); background:rgba(16,185,129,0.06);"><div class="ai-report-sec-title" style="color:#6ee7b7;">③ 今月の改善アクションとボール選択の提案</div><div>' + escapeHtmlBasic(comment.nextMonthAction) + '</div></div>' : '');
+}
+
 function renderStats() {
   const allRecords = getAllHistoryRecords();
   const playerSel = document.getElementById('statsPlayerSelect');
   const modeSel = document.getElementById('statsModeSelect');
   const monthWrap = document.getElementById('statsMonthWrap');
   const monthSel = document.getElementById('statsMonthSelect');
+  const extraFilters = document.getElementById('statsExtraFilters');
+  const condSel = document.getElementById('statsCondFilter');
+  const ballSel = document.getElementById('statsBallFilter');
   const noteEl = document.getElementById('statsSummaryNote');
   const chartTitle = document.getElementById('statsChartTitle');
   const chartEl = document.getElementById('seriesBarChart');
@@ -3217,10 +3565,13 @@ function renderStats() {
 
   if (mode === 'current') {
     monthWrap.style.display = 'none';
+    if (extraFilters) extraFilters.style.display = 'none';
     const playedGames = state.games.filter(hasAnyRolls);
     const st = computeSeriesStats(playedGames);
     noteEl.textContent = '現在入力中のシリーズ（入力済み ' + playedGames.length + 'G）';
     renderStatsBoxes({ gamesCount: playedGames.length, ...st });
+    renderPinLeaveHeatmap(playedGames);
+    renderMonthlyAiReportCard(targetPlayer, 'current', '');
     chartTitle.textContent = '📈 ゲーム別スコア推移（入力中）';
     chartEl.innerHTML = state.games.map((g, i) => {
       const sc = calcFrameScores(g).current;
@@ -3234,8 +3585,35 @@ function renderStats() {
     return;
   }
 
-  const playerRecords = allRecords.filter(r => String(r.player || 'ゲスト') === targetPlayer);
-  const months = [...new Set(playerRecords.map(r => formatDateStr(r.date).slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
+  if (extraFilters) extraFilters.style.display = 'grid';
+  const playerRecordsAll = allRecords.filter(r => String(r.player || 'ゲスト') === targetPlayer);
+  const months = [...new Set(playerRecordsAll.map(r => formatDateStr(r.date).slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
+
+  // 使用ボール選択肢を更新
+  if (ballSel) {
+    const prevBall = ballSel.value || 'ALL';
+    const ballSet = new Set();
+    extractGamesFromRecords(playerRecordsAll, 'ALL').forEach(g => {
+      const bn = String(g.ball || '').trim() || '未指定';
+      ballSet.add(bn);
+    });
+    const ballList = [...ballSet].sort((a, b) => a.localeCompare(b, 'ja'));
+    ballSel.innerHTML = '<option value="ALL">すべてのボール</option>' +
+      ballList.map(b => '<option value="' + escapeHtmlBasic(b) + '">' + escapeHtmlBasic(b) + '</option>').join('');
+    ballSel.value = (prevBall === 'ALL' || ballList.includes(prevBall)) ? prevBall : 'ALL';
+  }
+
+  const condFilter = condSel ? condSel.value : 'ALL';
+  const ballFilter = ballSel ? ballSel.value : 'ALL';
+  const condFilteredRecords = playerRecordsAll.filter(r => {
+    const cType = r.condType || classifyConditionClient(r.condLength, r.condRatio);
+    return matchesCondFilter(cType, condFilter);
+  });
+
+  const filterTag = [
+    condFilter !== 'ALL' ? ('オイル:' + (condFilter === 'HOUSE' ? 'ハウス' : condFilter)) : '',
+    ballFilter !== 'ALL' ? ('ボール:' + ballFilter) : ''
+  ].filter(Boolean).join(' / ');
 
   if (mode === 'month') {
     monthWrap.style.display = 'block';
@@ -3245,13 +3623,20 @@ function renderStats() {
       : '<option value="">データなし</option>';
     if (prevMonth && months.includes(prevMonth)) monthSel.value = prevMonth;
     const targetMonth = monthSel.value;
-    const monthRecords = playerRecords.filter(r => formatDateStr(r.date).slice(0, 7) === targetMonth);
-    const st = aggregateRecordsStats(monthRecords);
-    noteEl.textContent = targetPlayer + ' さん / ' + (targetMonth || '-') + '（' + monthRecords.length + 'シリーズ・計' + st.gamesCount + 'G）';
+    const monthRecords = condFilteredRecords.filter(r => formatDateStr(r.date).slice(0, 7) === targetMonth);
+    const filteredGames = extractGamesFromRecords(monthRecords, ballFilter);
+
+    const st = (ballFilter !== 'ALL')
+      ? { gamesCount: filteredGames.length, ...computeSeriesStats(filteredGames) }
+      : aggregateRecordsStats(monthRecords);
+
+    noteEl.textContent = targetPlayer + ' さん / ' + (targetMonth || '-') + '（計' + st.gamesCount + 'G' + (filterTag ? ' / ' + filterTag : '') + '）';
     renderStatsBoxes(st);
+    renderPinLeaveHeatmap(filteredGames);
+    renderMonthlyAiReportCard(targetPlayer, 'month', targetMonth);
     chartTitle.textContent = '📈 ' + (targetMonth || '') + ' のシリーズ別アベレージ推移';
     if (!monthRecords.length) {
-      chartEl.innerHTML = '<div style="font-size:12px; color:var(--text-dim);">この月の登録データがありません。</div>';
+      chartEl.innerHTML = '<div style="font-size:12px; color:var(--text-dim);">この条件の登録データがありません。</div>';
     } else {
       const sortedAsc = [...monthRecords].sort((a, b) => formatDateStr(a.date).localeCompare(formatDateStr(b.date)));
       chartEl.innerHTML = sortedAsc.map(r => {
@@ -3269,16 +3654,25 @@ function renderStats() {
 
   // mode === 'all'（個人全体・通算）
   monthWrap.style.display = 'none';
-  const st = aggregateRecordsStats(playerRecords);
-  noteEl.textContent = targetPlayer + ' さん / 通算（' + playerRecords.length + 'シリーズ・計' + st.gamesCount + 'G）';
+  const filteredGamesAll = extractGamesFromRecords(condFilteredRecords, ballFilter);
+  const st = (ballFilter !== 'ALL')
+    ? { gamesCount: filteredGamesAll.length, ...computeSeriesStats(filteredGamesAll) }
+    : aggregateRecordsStats(condFilteredRecords);
+
+  noteEl.textContent = targetPlayer + ' さん / 通算（計' + st.gamesCount + 'G' + (filterTag ? ' / ' + filterTag : '') + '）';
   renderStatsBoxes(st);
+  renderPinLeaveHeatmap(filteredGamesAll);
+  renderMonthlyAiReportCard(targetPlayer, 'all', '');
   chartTitle.textContent = '📈 月別アベレージ推移（' + targetPlayer + ' さん）';
   if (!months.length) {
     chartEl.innerHTML = '<div style="font-size:12px; color:var(--text-dim);">まだ登録データがありません。スコアを登録すると個人スタッツが集計されます。</div>';
   } else {
     chartEl.innerHTML = months.map(m => {
-      const mRecs = playerRecords.filter(r => formatDateStr(r.date).slice(0, 7) === m);
-      const mst = aggregateRecordsStats(mRecs);
+      const mRecs = condFilteredRecords.filter(r => formatDateStr(r.date).slice(0, 7) === m);
+      const mst = (ballFilter !== 'ALL')
+        ? (() => { const mg = extractGamesFromRecords(mRecs, ballFilter); return { gamesCount: mg.length, ...computeSeriesStats(mg) }; })()
+        : aggregateRecordsStats(mRecs);
+      if (!mst.gamesCount) return '';
       const ave = Number(mst.avg || 0);
       const pct = Math.min(100, Math.round((ave / 300) * 100));
       return '<div style="margin-bottom:8px;">' +
@@ -3286,7 +3680,7 @@ function renderStats() {
         '<span>' + m + ' (' + mst.gamesCount + 'G / HI:' + mst.highGame + ')</span><strong>' + ave + ' AVE</strong></div>' +
         '<div style="background:var(--bg); height:10px; border-radius:999px; overflow:hidden;">' +
         '<div style="background:var(--primary); width:' + pct + '%; height:100%;"></div></div></div>';
-    }).join('');
+    }).filter(Boolean).join('') || '<div style="font-size:12px; color:var(--text-dim);">この条件に一致するデータがありません。</div>';
   }
 }
 
@@ -3435,6 +3829,9 @@ function applyFetchedData(json) {
   }
   if (Array.isArray(json.formAnalyses)) {
     state.formAnalyses = json.formAnalyses;
+  }
+  if (Array.isArray(json.aiMonthlyReports)) {
+    state.aiMonthlyReports = json.aiMonthlyReports;
   }
   saveLocalState();
   renderRanking();
