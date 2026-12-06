@@ -1239,6 +1239,15 @@ const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyb8KpDTj6yJ142
 
 const APP_CHANGELOG = [
   {
+    version: 'v2.8',
+    date: '2026-12-06',
+    title: 'iPhone等のスマホ動画アップロード時に真っ黒になる不具合を修正',
+    items: [
+      'iPhone（Safari等）で投球動画をアップロードした際、分解写真が真っ黒に保存されてしまう不具合を修正しました（デコーダ起動・描画待機処理を追加）',
+      '万が一映像が真っ黒のまま読み込めない動画形式だった場合は、そのまま登録せずエラー案内を出す安全チェックを追加しました'
+    ]
+  },
+  {
     version: 'v2.7',
     date: '2026-12-06',
     title: '「🎯 残ピン詳細」画面（出現率順＆カバー率ランキング）を追加',
@@ -2608,23 +2617,51 @@ function setVideoAnalysisMode(mode) {
   }
 }
 
+function isCanvasAllBlack(ctx, w, h) {
+  try {
+    const data = ctx.getImageData(0, 0, w, h).data;
+    let sum = 0;
+    let samples = 0;
+    const step = Math.max(4, Math.floor(data.length / 400) * 4);
+    for (let i = 0; i < data.length; i += step) {
+      sum += data[i] + data[i + 1] + data[i + 2];
+      samples++;
+    }
+    return samples > 0 && (sum / (samples * 3)) < 3;
+  } catch (e) {
+    return false;
+  }
+}
+
 function extractVideoFrames(file, frameCount, stampTime) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const video = document.createElement('video');
     video.muted = true;
+    video.defaultMuted = true;
     video.playsInline = true;
+    video.setAttribute('muted', '');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
     video.preload = 'auto';
+    video.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;';
+    document.body.appendChild(video);
     video.src = url;
+    video.load();
 
     const cleanup = () => {
+      try { video.pause(); } catch (e) {}
+      try { video.removeAttribute('src'); video.load(); } catch (e) {}
+      try { if (video.parentNode) video.parentNode.removeChild(video); } catch (e) {}
       try { URL.revokeObjectURL(url); } catch (e) {}
     };
 
+    let started = false;
     const metaTimer = setTimeout(() => {
+      if (started) return;
       cleanup();
       reject(new Error('動画の読み込みがタイムアウトしました（MP4/MOV形式でお試しください）'));
-    }, 15000);
+    }, 18000);
 
     video.onerror = () => {
       clearTimeout(metaTimer);
@@ -2632,14 +2669,27 @@ function extractVideoFrames(file, frameCount, stampTime) {
       reject(new Error('この動画形式はブラウザで読み込めませんでした（MP4/MOVをお試しください）'));
     };
 
-    video.onloadedmetadata = async () => {
+    const waitPaint = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))));
+
+    const runExtract = async () => {
+      if (started) return;
+      started = true;
       clearTimeout(metaTimer);
+
       const duration = video.duration;
       if (!duration || !isFinite(duration) || duration <= 0) {
         cleanup();
         reject(new Error('動画の長さを取得できませんでした'));
         return;
       }
+
+      // iPhone/Safari対策：一度ごく短時間play→pauseしてハードウェアデコーダを起こす
+      try {
+        const p = video.play();
+        if (p && typeof p.then === 'function') await p.catch(() => {});
+        await new Promise(r => setTimeout(r, 120));
+        video.pause();
+      } catch (e) {}
 
       const vw = video.videoWidth || 640;
       const vh = video.videoHeight || 360;
@@ -2660,6 +2710,7 @@ function extractVideoFrames(file, frameCount, stampTime) {
       const aiFrames = [];
       const thumbs = [];
       const timestamps = [];
+      let nonBlackCount = 0;
       const startT = duration * (stampTime ? 0.05 : 0.10);
       const endT = duration * (stampTime ? 0.95 : 0.92);
       const step = frameCount > 1 ? (endT - startT) / (frameCount - 1) : 0;
@@ -2672,7 +2723,7 @@ function extractVideoFrames(file, frameCount, stampTime) {
           video.onseeked = null;
           resSeek();
         };
-        const tOut = setTimeout(finish, 2500);
+        const tOut = setTimeout(finish, 3000);
         video.onseeked = () => { clearTimeout(tOut); finish(); };
         try {
           video.currentTime = Math.min(duration - 0.04, Math.max(0.04, t));
@@ -2686,9 +2737,20 @@ function extractVideoFrames(file, frameCount, stampTime) {
         for (let i = 0; i < frameCount; i++) {
           const t = startT + step * i;
           await seekTo(t);
+          await waitPaint();
           const actualT = Number(video.currentTime || t);
           timestamps.push(Number(actualT.toFixed(2)));
           aiCtx.drawImage(video, 0, 0, aiCanvas.width, aiCanvas.height);
+          thCtx.drawImage(video, 0, 0, thCanvas.width, thCanvas.height);
+          if (!isCanvasAllBlack(thCtx, thCanvas.width, thCanvas.height)) {
+            nonBlackCount++;
+          } else {
+            // 黒フレーム時は少し待って再描画リトライ
+            await new Promise(r => setTimeout(r, 220));
+            aiCtx.drawImage(video, 0, 0, aiCanvas.width, aiCanvas.height);
+            thCtx.drawImage(video, 0, 0, thCanvas.width, thCanvas.height);
+            if (!isCanvasAllBlack(thCtx, thCanvas.width, thCanvas.height)) nonBlackCount++;
+          }
           if (stampTime) {
             const tag = '#' + (i + 1) + ' ' + actualT.toFixed(2) + 's';
             aiCtx.fillStyle = 'rgba(15, 23, 42, 0.78)';
@@ -2697,16 +2759,24 @@ function extractVideoFrames(file, frameCount, stampTime) {
             aiCtx.font = 'bold 12px monospace';
             aiCtx.fillText(tag, 10, 20);
           }
-          thCtx.drawImage(video, 0, 0, thCanvas.width, thCanvas.height);
           aiFrames.push(aiCanvas.toDataURL('image/jpeg', stampTime ? 0.74 : 0.72));
           thumbs.push(thCanvas.toDataURL('image/jpeg', stampTime ? 0.52 : 0.58));
         }
         cleanup();
+        if (nonBlackCount === 0) {
+          reject(new Error('動画の映像が真っ黒になってしまい読み取れませんでした（iPhoneのHDR動画や非対応形式の可能性があります。一度標準画質/MP4へ変換するか、別ブラウザでお試しください）'));
+          return;
+        }
         resolve({ aiFrames, thumbs, duration, timestamps });
       } catch (err) {
         cleanup();
         reject(err);
       }
+    };
+
+    video.onloadeddata = runExtract;
+    video.onloadedmetadata = () => {
+      setTimeout(() => { if (!started) runExtract(); }, 600);
     };
   });
 }
