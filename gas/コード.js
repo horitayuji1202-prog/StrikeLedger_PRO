@@ -299,6 +299,36 @@ function calcFrameTotalsGas_(game) {
   return { totals: totals, current: running };
 }
 
+function autoDeduceMissing10thThirdRoll_(parsed) {
+  const games = (parsed && Array.isArray(parsed.games)) ? parsed.games : [];
+  games.forEach(g => {
+    const rep = Number(g && g.reportedTotal || 0);
+    if (rep <= 0 || !g || !Array.isArray(g.frames) || g.frames.length < 10) return;
+    const f10 = g.frames[9];
+    if (!f10 || !Array.isArray(f10.rolls)) return;
+    const rolls = f10.rolls.map(v => Number(v || 0));
+    if (rolls.length !== 2) return;
+    const r0 = rolls[0], r1 = rolls[1];
+    if (!(r0 === 10 || r0 + r1 === 10)) return;
+
+    const clone = JSON.parse(JSON.stringify(g));
+    clone.frames[9].rolls = [r0, r1, 0];
+    const baseTotal = calcFrameTotalsGas_(clone).current;
+    const diff = rep - baseTotal;
+    const isFresh3 = (r0 === 10 && r1 === 10) || (r0 < 10 && r0 + r1 === 10);
+    const maxR2 = isFresh3 ? 10 : (10 - r1);
+
+    if (Number.isInteger(diff) && diff >= 0 && diff <= maxR2) {
+      f10.rolls.push(diff);
+      if (!Array.isArray(f10.leaves)) f10.leaves = [];
+      while (f10.leaves.length < 3) f10.leaves.push([]);
+      if (!Array.isArray(f10.splits)) f10.splits = [];
+      while (f10.splits.length < 3) f10.splits.push(false);
+      g.autoDeduced10th3rd = diff;
+    }
+  });
+}
+
 function collectScoreSheetMismatches_(parsed) {
   const issues = [];
   const games = (parsed && Array.isArray(parsed.games)) ? parsed.games : [];
@@ -361,6 +391,7 @@ function handleScoreSheetAnalyze_(data) {
     '- ストライク（X / 黒い蝶ネクタイ型・交差マーク）= 10、ガター・ミス（- / G / F）= 0、スペア（/ / 黒い右上がり三角マーク）=「10 - 1投目」（例: 9,/ → [9, 1]）。',
     '- 1〜9Fでストライクのときは rolls:[10], leaves:[[]], splits:[false] の1要素のみ。',
     '- 10Fは最大3要素（例: X,9,/ → rolls:[10,9,1]、X,X,9 → rolls:[10,10,9]、9,- → rolls:[9,0]）。',
+    '- 【10F3投目が切れている／印字が無いシート】10Fの3投目欄が画像に写っていない場合は無理に推測せず rolls を2要素（例: [10, 10] や [9, 1]）のまま返し、reportedTotal（合計点）を正確に読み取ること（3投目はシステム側で合計点から正確に自動逆算します）。',
     '- スプリット記号（丸囲み数字⑧⑦・赤字・Sマーク等）が付いている投球は splits を true にする。',
     '- 【10本ピン配置図の厳密な読み取り】各フレーム下の逆三角形ドット図（上段左から7,8,9,10 / 2段目4,5,6 / 3段目2,3 / 最下段1）を読み取る：',
     '  - 薄いグレー点 = 1投目で倒れたピン（leavesに含めない）',
@@ -372,6 +403,7 @@ function handleScoreSheetAnalyze_(data) {
 
   const imgPart = { inline_data: { mime_type: 'image/jpeg', data: base64 } };
   let parsed = callGeminiJson_(apiKey, [{ text: prompt }, imgPart], { highAccuracy: true, temperature: 0 });
+  autoDeduceMissing10thThirdRoll_(parsed);
 
   // 1回目の結果をGAS側で公式ルール検算し、印字スコアとズレがあれば自動で2回目のピンポイント再確認を実行
   const issues1 = collectScoreSheetMismatches_(parsed);
@@ -387,6 +419,7 @@ function handleScoreSheetAnalyze_(data) {
         '画像をもう一度よく見直し、特にズレが発生したフレームの「投球記号（X / スペア / 数字 / ガター）」「10Fの3投目」「下の10本ピン図」を精査して、すべてのゲームの計算スコアが印字された frameTotals・reportedTotal と100%一致するように修正した完全なJSONのみを返してください。'
       ].join('\n');
       const fixed = callGeminiJson_(apiKey, [{ text: fixPrompt }, imgPart], { highAccuracy: true, temperature: 0 });
+      autoDeduceMissing10thThirdRoll_(fixed);
       const issues2 = collectScoreSheetMismatches_(fixed);
       if (fixed && Array.isArray(fixed.games) && fixed.games.length && issues2.length <= issues1.length) {
         parsed = fixed;

@@ -1241,7 +1241,8 @@ const APP_CHANGELOG = [
     items: [
       '「紙シート / アプリ画面」のモード切替を廃止し、1つのボタンで常にスコア＋10本ピン配置図をまとめて高精度に読み取れるように統合しました',
       '送信画像の解像度・品質を引き上げ（1600px / 品質90%）、さらにAI側も高精度モデル優先＋temperature=0に設定しました',
-      '印字スコアと計算スコアにズレがあった場合、GAS側でズレたフレームを特定して自動で2回目の再確認・補正を行う仕組みを導入しました'
+      '印字スコアと計算スコアにズレがあった場合、GAS側でズレたフレームを特定して自動で2回目の再確認・補正を行う仕組みを導入しました',
+      '10フレームの3投目が印字されていない／切れているスコアシートでも、合計スコアから10F3投目を数学的に自動逆算して補完するようにしました'
     ]
   },
   {
@@ -2552,12 +2553,16 @@ function handleScoreSheetPhoto(e) {
         const verifyBtns = newGames.map((g, idx) => {
           const calc = calcFrameScores(g).current;
           const rep = Number(aiGames[idx].reportedTotal || 0);
+          const deduced = aiGames[idx].autoDeduced10th3rd;
+          const deducedTag = (deduced !== undefined && deduced !== null)
+            ? (' (10F3投目:' + (deduced === 10 ? 'X' : (deduced === 0 ? '-' : deduced)) + '逆算)')
+            : '';
           if (rep > 0 && calc !== rep) {
             mismatchCount++;
             if (firstMismatchIdx === -1) firstMismatchIdx = idx;
             return '<button type="button" class="btn-sm" style="border-color:var(--accent); background:rgba(245,158,11,0.15); color:#fcd34d;" onclick="selectGame(' + idx + ')">⚠️ G' + (idx + 1) + ': ' + calc + '点 (印字' + rep + '点・要確認)</button>';
           }
-          return '<button type="button" class="btn-sm" style="border-color:var(--spare); color:#6ee7b7;" onclick="selectGame(' + idx + ')">✅ G' + (idx + 1) + ': ' + calc + '点</button>';
+          return '<button type="button" class="btn-sm" style="border-color:var(--spare); color:#6ee7b7;" onclick="selectGame(' + idx + ')">✅ G' + (idx + 1) + ': ' + calc + '点' + deducedTag + '</button>';
         });
 
         state.games = newGames;
