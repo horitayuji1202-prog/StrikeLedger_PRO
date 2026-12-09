@@ -557,15 +557,11 @@
         </summary>
         <div style="margin-top:10px;">
           <p style="font-size:11px; color:var(--text-dim); margin:0 0 8px;">
-            紙のスコアシートやアプリ画面をアップすると、ボウリング場名・日付・各ゲームの1〜10FをAIが自動入力します。
+            紙のスコアシート・レーンモニター・アプリ画面の写真をアップすると、日付・ボウリング場名・各ゲームの1〜10Fおよび10本ピン配置を高精度AIが自動検算付きで読み取ります。
           </p>
-          <div class="sub-tabs" style="margin-bottom:8px;">
-            <button type="button" id="photoModePaper" class="sub-tab active" onclick="setScorePhotoMode('paper')">📄 紙シート（高速・高精度）</button>
-            <button type="button" id="photoModePins" class="sub-tab" onclick="setScorePhotoMode('pins')">📱 ピン図あり（アプリ画面）</button>
-          </div>
           <div class="row-inline" style="margin-bottom:8px;">
             <label class="btn-primary" style="text-align:center; flex:1; margin:0; cursor:pointer;">
-              📷 スコアシートを撮影 / 写真を選択（AI読取）
+              📷 スコアシート / アプリ画面を撮影・選択（AI高精度読取）
               <input type="file" accept="image/*" style="display:none;" onchange="handleScoreSheetPhoto(event)" />
             </label>
           </div>
@@ -1238,6 +1234,16 @@
 const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyb8KpDTj6yJ142MuK21_5UxSBV0t0iYe2ocXSttLrj1e7zIPYamnV24ZCfZK47iKwjIg/exec';
 
 const APP_CHANGELOG = [
+  {
+    version: 'v2.9',
+    date: '2026-12-09',
+    title: 'スコアシートAI読取を高精度化＆1ボタンに統合（2段階自動検算）',
+    items: [
+      '「紙シート / アプリ画面」のモード切替を廃止し、1つのボタンで常にスコア＋10本ピン配置図をまとめて高精度に読み取れるように統合しました',
+      '送信画像の解像度・品質を引き上げ（1600px / 品質90%）、さらにAI側も高精度モデル優先＋temperature=0に設定しました',
+      '印字スコアと計算スコアにズレがあった場合、GAS側でズレたフレームを特定して自動で2回目の再確認・補正を行う仕組みを導入しました'
+    ]
+  },
   {
     version: 'v2.8',
     date: '2026-12-06',
@@ -2481,10 +2487,7 @@ function handleScoreSheetPhoto(e) {
   const verifyEl = document.getElementById('scorePhotoVerifyBar');
   const suggestEl = document.getElementById('scorePhotoCenterSuggest');
   const prevEl = document.getElementById('scorePhotoPreview');
-  const isPaper = (scorePhotoMode === 'paper');
-  statusEl.textContent = isPaper
-    ? '⏳ 紙シート用に画像をクッキリ補正して高速AI読取中...'
-    : '⏳ ピン図付きスコア画像を最適化してAI読取中...';
+  statusEl.textContent = '⏳ 高解像度でAI読取＆自動検算中...（ズレがある場合は自動で再確認します）';
   if (verifyEl) { verifyEl.style.display = 'none'; verifyEl.innerHTML = ''; }
   if (suggestEl) { suggestEl.style.display = 'none'; suggestEl.innerHTML = ''; }
 
@@ -2493,16 +2496,13 @@ function handleScoreSheetPhoto(e) {
     const img = new Image();
     img.onload = async () => {
       const canvas = document.createElement('canvas');
-      const maxW = isPaper ? 1024 : 1100;
+      const maxW = 1600;
       const scale = Math.min(1, maxW / img.width);
       canvas.width = Math.round(img.width * scale);
       canvas.height = Math.round(img.height * scale);
       const ctx = canvas.getContext('2d');
-      if (isPaper && typeof ctx.filter === 'string') {
-        ctx.filter = 'contrast(1.22) brightness(1.04)';
-      }
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', isPaper ? 0.80 : 0.82);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.90);
 
       if (prevEl) {
         prevEl.src = dataUrl;
@@ -2510,11 +2510,11 @@ function handleScoreSheetPhoto(e) {
       }
 
       try {
-        let json = await gasPost({ action: 'analyzeScoreSheet', mode: scorePhotoMode, imageBase64: dataUrl });
+        let json = await gasPost({ action: 'analyzeScoreSheet', imageBase64: dataUrl });
         if (json.status !== 'ok' && isRetryableAiError(json.message)) {
           statusEl.textContent = '⏳ AIサーバーが混雑中のため、2秒後に自動で再試行しています...';
           await new Promise(r => setTimeout(r, 2200));
-          json = await gasPost({ action: 'analyzeScoreSheet', mode: scorePhotoMode, imageBase64: dataUrl });
+          json = await gasPost({ action: 'analyzeScoreSheet', imageBase64: dataUrl });
         }
         if (json.status !== 'ok' || !json.parsed) {
           statusEl.textContent = '❌ ' + formatAiErrorMessage(json.message);

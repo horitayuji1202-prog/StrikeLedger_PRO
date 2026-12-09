@@ -256,6 +256,74 @@ function handleDeleteScore_(ss, data) {
   });
 }
 
+function calcFrameTotalsGas_(game) {
+  const frames = (game && Array.isArray(game.frames)) ? game.frames : [];
+  const allRolls = [];
+  frames.forEach((f, idx) => (f.rolls || []).forEach(r => allRolls.push({ pins: Number(r || 0), frame: idx })));
+  let rollIdx = 0, running = 0;
+  const totals = [];
+  for (let f = 0; f < 10; f++) {
+    const r = (frames[f] && Array.isArray(frames[f].rolls)) ? frames[f].rolls.map(v => Number(v || 0)) : [];
+    if (f < 9) {
+      if (r[0] === 10) {
+        if (allRolls[rollIdx + 1] && allRolls[rollIdx + 2]) {
+          running += 10 + allRolls[rollIdx + 1].pins + allRolls[rollIdx + 2].pins;
+          totals.push(running);
+        } else totals.push(null);
+        rollIdx += 1;
+      } else if (r.length >= 2) {
+        if (r[0] + r[1] === 10) {
+          if (allRolls[rollIdx + 2]) {
+            running += 10 + allRolls[rollIdx + 2].pins;
+            totals.push(running);
+          } else totals.push(null);
+        } else {
+          running += r[0] + r[1];
+          totals.push(running);
+        }
+        rollIdx += 2;
+      } else {
+        totals.push(null);
+        rollIdx += r.length;
+      }
+    } else {
+      if ((r[0] === 10 || (r[0] + (r[1] || 0) === 10)) && r.length >= 3) {
+        running += r[0] + r[1] + r[2];
+        totals.push(running);
+      } else if (r.length >= 2 && r[0] + r[1] < 10) {
+        running += r[0] + r[1];
+        totals.push(running);
+      } else totals.push(null);
+    }
+  }
+  return { totals: totals, current: running };
+}
+
+function collectScoreSheetMismatches_(parsed) {
+  const issues = [];
+  const games = (parsed && Array.isArray(parsed.games)) ? parsed.games : [];
+  games.forEach((g, gi) => {
+    const calc = calcFrameTotalsGas_(g);
+    const rep = Number(g.reportedTotal || 0);
+    const fTotals = Array.isArray(g.frameTotals) ? g.frameTotals : [];
+    let firstBadFrame = -1;
+    for (let f = 0; f < 10; f++) {
+      const printed = Number(fTotals[f] || 0);
+      if (printed > 0 && calc.totals[f] !== null && calc.totals[f] !== printed) {
+        firstBadFrame = f + 1;
+        break;
+      }
+    }
+    if ((rep > 0 && calc.current !== rep) || firstBadFrame > 0) {
+      issues.push(
+        'Game ' + (gi + 1) + ': 計算合計=' + calc.current + '点 / 印字合計=' + (rep || '?') + '点' +
+        (firstBadFrame > 0 ? ('（' + firstBadFrame + 'F付近で累計ズレ: 計算' + calc.totals[firstBadFrame - 1] + ' ≠ 印字' + fTotals[firstBadFrame - 1] + '）') : '')
+      );
+    }
+  });
+  return issues;
+}
+
 function handleScoreSheetAnalyze_(data) {
   const base64 = (data.imageBase64 || '').split(',')[1];
   if (!base64) {
@@ -266,65 +334,65 @@ function handleScoreSheetAnalyze_(data) {
     return jsonOut_({ status: 'error', message: 'スクリプトプロパティに GEMINI_API_KEY が設定されていません' });
   }
 
-  const mode = String(data.mode || 'paper');
-  const prompt = (mode === 'pins')
-    ? [
-      'この画像はボウリングのスコアシート（10本ピン図付きのアプリ画面・モニター画面等）です。',
-      '画像から読み取れる情報を以下のJSON形式のみで返してください。',
-      '{',
-      '  "center": "ボウリング場名（不明なら空文字）",',
-      '  "date": "YYYY-MM-DD形式の日付（不明なら空文字）",',
-      '  "player": "プレイヤー名（不明なら空文字）",',
-      '  "games": [',
-      '    {',
-      '      "reportedTotal": 合計スコア数値,',
-      '      "frames": [',
-      '        {',
-      '          "rolls": [1投目倒ピン数, 2投目倒ピン数],',
-      '          "leaves": [[1投目後に残ったピン番号の配列], [2投目後に残ったピン番号の配列]],',
-      '          "splits": [1投目スプリットならtrue, false]',
-      '        }',
-      '      ]',
-      '    }',
-      '  ]',
-      '}',
-      '重要ルール:',
-      '- framesは必ず1ゲームにつき10要素（1F〜10F）にする。',
-      '- ストライク(X)は10、ガター(-/G/F)は0、スペア(/)は「10 - 1投目」の数値に変換する（例: 9と/なら [9, 1]）。',
-      '- 1〜9Fでストライクのときは rolls:[10], leaves:[[]] の1要素のみ。',
-      '- 10Fは最大3要素（例: X,9,/ なら rolls:[10,9,1], leaves:[[],[10],[]]）。',
-      '- スプリット記号（丸囲み・赤字・Sマーク等）が付いている投球は splits を true にする。',
-      '- 各フレーム下の10本ピン逆三角形ドット図（上段7,8,9,10 / 2段目4,5,6 / 3段目2,3 / 最下段1）を読み取り、黒点=1投目残りカバー(leaves[0]のみ)、赤点=ミス残り(leaves[0]とleaves[1]両方)に入れる。ピン図が無ければ空配列[]。',
-      '- 出力前に各ゲームの印字合計点(reportedTotal)と各フレームの投球内容が一致するか検算する。'
-    ].join('\n')
-    : [
-      'この画像はボウリング場の紙のスコアシート（レシート・印刷用紙）です。1人分の全ゲームを正確に読み取り、JSON形式のみで返してください。',
-      '{',
-      '  "center": "ボウリング場名（ロゴや印字から。不明なら空文字）",',
-      '  "date": "YYYY-MM-DD形式の日付（不明なら空文字）",',
-      '  "player": "プレイヤー名（不明なら空文字）",',
-      '  "games": [',
-      '    {',
-      '      "reportedTotal": 合計スコア数値,',
-      '      "frames": [',
-      '        { "rolls": [1投目倒ピン数, 2投目倒ピン数], "splits": [1投目スプリットならtrue, false] }',
-      '      ]',
-      '    }',
-      '  ]',
-      '}',
-      '厳守ルール:',
-      '- framesは必ず1ゲームにつき10要素（1F〜10F）。leavesキーは不要。',
-      '- X(ストライク)=10、- / G / F(ガター・ファウル)=0、/(スペア)=「10 - 1投目」（例: 8,/ → [8, 2]）。',
-      '- 1〜9Fでストライクのときは rolls は [10] の1要素のみ。',
-      '- 10Fは最大3要素（例: X,9,/ → [10,9,1]、9,/,X → [9,1,10]、9,- → [9,0]）。',
-      '- スプリット記号（丸囲み・赤字・S・枠線等）は splits の該当位置を true。',
-      '- 紙シートに印字されている各フレームの累計点および最終合計点(reportedTotal)と矛盾しないように、1投ごとの数値を必ず検算してから出力すること。'
-    ].join('\n');
+  const prompt = [
+    'あなたはボウリングスコアシートの高精度OCR専門アナリストです。',
+    'この画像はボウリング場の紙スコアシート・レーンモニター・またはボウリングアプリのスコア画面です（全フレーム下に10本ピン配置図があります）。',
+    '1文字・1ピンも間違えないよう、各フレームの「投球記号」「印字されたフレーム累計点」「下の10本ピン配置図」の3つを必ず照合しながら読み取り、以下のJSON形式のみで返してください。',
+    '{',
+    '  "center": "ボウリング場名（ロゴや印字から。不明なら空文字）",',
+    '  "date": "YYYY-MM-DD形式の日付（不明なら空文字）",',
+    '  "player": "プレイヤー名（不明なら空文字）",',
+    '  "games": [',
+    '    {',
+    '      "reportedTotal": 最終合計スコア数値,',
+    '      "frameTotals": [1F印字累計, 2F印字累計, 3F印字累計, 4F印字累計, 5F印字累計, 6F印字累計, 7F印字累計, 8F印字累計, 9F印字累計, 10F印字累計],',
+    '      "frames": [',
+    '        {',
+    '          "rolls": [1投目倒ピン数, 2投目倒ピン数],',
+    '          "leaves": [[1投目後に残ったピン番号の配列], [2投目後に残ったピン番号の配列]],',
+    '          "splits": [1投目スプリットならtrue, false]',
+    '        }',
+    '      ]',
+    '    }',
+    '  ]',
+    '}',
+    '厳守ルール:',
+    '- framesは必ず1ゲームにつき10要素（1F〜10F）にする。',
+    '- ストライク（X / 黒い蝶ネクタイ型・交差マーク）= 10、ガター・ミス（- / G / F）= 0、スペア（/ / 黒い右上がり三角マーク）=「10 - 1投目」（例: 9,/ → [9, 1]）。',
+    '- 1〜9Fでストライクのときは rolls:[10], leaves:[[]], splits:[false] の1要素のみ。',
+    '- 10Fは最大3要素（例: X,9,/ → rolls:[10,9,1]、X,X,9 → rolls:[10,10,9]、9,- → rolls:[9,0]）。',
+    '- スプリット記号（丸囲み数字⑧⑦・赤字・Sマーク等）が付いている投球は splits を true にする。',
+    '- 【10本ピン配置図の厳密な読み取り】各フレーム下の逆三角形ドット図（上段左から7,8,9,10 / 2段目4,5,6 / 3段目2,3 / 最下段1）を読み取る：',
+    '  - 薄いグレー点 = 1投目で倒れたピン（leavesに含めない）',
+    '  - 黒い点（または濃い点） = 1投目で残り、2投目でカバーしたピン（leaves[0]に含め、leaves[1]には含めない）',
+    '  - 赤い点 = 1投目で残り、2投目でも残った（ミスした）ピン（leaves[0]とleaves[1]の両方に含める）',
+    '  - 整合性チェック：1投目が10未満のとき、leaves[0]の個数は必ず「10 - rolls[0]」個と一致させ、2投目後オープンなら leaves[1]の個数は必ず「10 - rolls[0] - rolls[1]」個と一致させること。',
+    '- 【検算ルール】各フレームの rolls からボウリング公式ルールで計算した1〜10F累計点が、画像に印字されている frameTotals および reportedTotal と100%一致することを必ず確認してから出力すること。'
+  ].join('\n');
 
-  const parsed = callGeminiJson_(apiKey, [
-    { text: prompt },
-    { inline_data: { mime_type: 'image/jpeg', data: base64 } }
-  ]);
+  const imgPart = { inline_data: { mime_type: 'image/jpeg', data: base64 } };
+  let parsed = callGeminiJson_(apiKey, [{ text: prompt }, imgPart], { highAccuracy: true, temperature: 0 });
+
+  // 1回目の結果をGAS側で公式ルール検算し、印字スコアとズレがあれば自動で2回目のピンポイント再確認を実行
+  const issues1 = collectScoreSheetMismatches_(parsed);
+  if (issues1.length > 0) {
+    try {
+      const fixPrompt = [
+        '先ほどあなたが読み取ったスコアシートJSONをボウリング公式ルールで検算したところ、以下のゲームで印字スコアと計算スコアが一致しませんでした：',
+        issues1.join('\n'),
+        '',
+        '【先ほどの読取JSON】',
+        JSON.stringify(parsed),
+        '',
+        '画像をもう一度よく見直し、特にズレが発生したフレームの「投球記号（X / スペア / 数字 / ガター）」「10Fの3投目」「下の10本ピン図」を精査して、すべてのゲームの計算スコアが印字された frameTotals・reportedTotal と100%一致するように修正した完全なJSONのみを返してください。'
+      ].join('\n');
+      const fixed = callGeminiJson_(apiKey, [{ text: fixPrompt }, imgPart], { highAccuracy: true, temperature: 0 });
+      const issues2 = collectScoreSheetMismatches_(fixed);
+      if (fixed && Array.isArray(fixed.games) && fixed.games.length && issues2.length <= issues1.length) {
+        parsed = fixed;
+      }
+    } catch (e) {}
+  }
 
   return jsonOut_({
     status: 'ok',
@@ -404,24 +472,42 @@ function handleCsvParse_(data) {
   return jsonOut_({ status: 'ok', records: Array.isArray(records) ? records : [] });
 }
 
-function callGeminiJson_(apiKey, parts) {
+function callGeminiJson_(apiKey, parts, opts) {
+  const options = opts || {};
+  const highAccuracy = Boolean(options.highAccuracy);
   const cache = CacheService.getScriptCache();
-  const cachedModel = cache.get('GEMINI_WORKING_MODEL');
-  const baseCandidates = [
-    'gemini-3.5-flash-lite',
-    'gemini-3.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-2.5-flash-lite',
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-flash-latest'
-  ];
+  const cacheKey = highAccuracy ? 'GEMINI_OCR_WORKING_MODEL' : 'GEMINI_WORKING_MODEL';
+  const cachedModel = cache.get(cacheKey);
+  const baseCandidates = highAccuracy
+    ? [
+        'gemini-2.5-flash',
+        'gemini-3.5-flash',
+        'gemini-3-flash-preview',
+        'gemini-2.5-pro',
+        'gemini-2.0-flash',
+        'gemini-3.5-flash-lite',
+        'gemini-2.5-flash-lite',
+        'gemini-flash-latest'
+      ]
+    : [
+        'gemini-3.5-flash-lite',
+        'gemini-3.5-flash',
+        'gemini-3-flash-preview',
+        'gemini-2.5-flash-lite',
+        'gemini-2.5-flash',
+        'gemini-2.0-flash',
+        'gemini-flash-latest'
+      ];
   const candidates = cachedModel
     ? [cachedModel, ...baseCandidates.filter(m => m !== cachedModel)]
     : baseCandidates;
+  const genCfg = { responseMimeType: 'application/json' };
+  if (typeof options.temperature === 'number') {
+    genCfg.temperature = options.temperature;
+  }
   const payload = JSON.stringify({
     contents: [{ parts: parts }],
-    generationConfig: { responseMimeType: 'application/json' }
+    generationConfig: genCfg
   });
 
   const tried = {};
@@ -434,7 +520,7 @@ function callGeminiJson_(apiKey, parts) {
     tried[model] = true;
     const result = fetchGeminiModel_(apiKey, model, payload);
     if (result.ok) {
-      if (model !== cachedModel) cache.put('GEMINI_WORKING_MODEL', model, 21600);
+      if (model !== cachedModel) cache.put(cacheKey, model, 21600);
       return result.data;
     }
     lastErr = result.error;
@@ -452,7 +538,7 @@ function callGeminiJson_(apiKey, parts) {
     tried[model] = true;
     const result = fetchGeminiModel_(apiKey, model, payload);
     if (result.ok) {
-      cache.put('GEMINI_WORKING_MODEL', model, 21600);
+      cache.put(cacheKey, model, 21600);
       return result.data;
     }
     lastErr = result.error;
@@ -467,7 +553,7 @@ function callGeminiJson_(apiKey, parts) {
     Utilities.sleep(1800);
     const retryRes = fetchGeminiModel_(apiKey, retryable503Model, payload);
     if (retryRes.ok) {
-      cache.put('GEMINI_WORKING_MODEL', retryable503Model, 21600);
+      cache.put(cacheKey, retryable503Model, 21600);
       return retryRes.data;
     }
     lastErr = retryRes.error;
