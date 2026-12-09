@@ -1242,7 +1242,8 @@ const APP_CHANGELOG = [
       '「紙シート / アプリ画面」のモード切替を廃止し、1つのボタンで常にスコア＋10本ピン配置図をまとめて高精度に読み取れるように統合しました',
       '送信画像の解像度・品質を引き上げ（1600px / 品質90%）、さらにAI側も高精度モデル優先＋temperature=0に設定しました',
       '印字スコアと計算スコアにズレがあった場合、GAS側でズレたフレームを特定して自動で2回目の再確認・補正を行う仕組みを導入しました',
-      '10フレームの3投目が印字されていない／切れているスコアシートでも、合計スコアから10F3投目を数学的に自動逆算して補完するようにしました'
+      '10フレームの3投目が印字されていない／切れているスコアシートでも、合計スコアから10F3投目を数学的に自動逆算して補完するようにしました',
+      'スコアシート写真から10F3投目の残りピン配置が判断できない場合（例: 9 / 9 の最後の9）は推測せず「数字のみ（残りピンなし）」で安全に記録するようにしました'
     ]
   },
   {
@@ -2412,7 +2413,8 @@ function normalizeAiGame(aiGame) {
     } else {
       if (rawRolls.length > 0) {
         const r1 = Math.max(0, Math.min(10, Number(rawRolls[0] || 0)));
-        const l1 = r1 === 10 ? [] : sanitizeAiPinList(rawLeaves[0]);
+        let l1 = r1 === 10 ? [] : sanitizeAiPinList(rawLeaves[0]);
+        if (r1 < 10 && l1.length !== (10 - r1)) l1 = [];
         rolls.push(r1);
         leaves.push(l1);
         splits.push((Boolean(rawSplits[0]) || isSplitLeave(l1)) && r1 < 10);
@@ -2420,8 +2422,10 @@ function normalizeAiGame(aiGame) {
           const isFresh2 = (r1 === 10);
           const max2 = isFresh2 ? 10 : (10 - r1);
           const r2 = Math.max(0, Math.min(max2, Number(rawRolls[1] || 0)));
-          const l2 = (isFresh2 ? (r2 === 10) : (r1 + r2 === 10)) ? [] : sanitizeAiPinList(rawLeaves[1]);
-          if (!isFresh2 && l2.length > 0) {
+          let l2 = (isFresh2 ? (r2 === 10) : (r1 + r2 === 10)) ? [] : sanitizeAiPinList(rawLeaves[1]);
+          const expL2 = isFresh2 ? (10 - r2) : (10 - r1 - r2);
+          if (expL2 > 0 && l2.length !== expL2) l2 = [];
+          if (!isFresh2 && l2.length > 0 && leaves[0].length > 0) {
             leaves[0] = [...new Set([...leaves[0], ...l2])].sort((a, b) => a - b);
           }
           rolls.push(r2);
@@ -2431,8 +2435,10 @@ function normalizeAiGame(aiGame) {
             const isFresh3 = (r1 === 10 && r2 === 10) || (r1 < 10 && r1 + r2 === 10);
             const max3 = isFresh3 ? 10 : (10 - r2);
             const r3 = Math.max(0, Math.min(max3, Number(rawRolls[2] || 0)));
-            const l3 = (isFresh3 ? (r3 === 10) : (r2 + r3 === 10)) ? [] : sanitizeAiPinList(rawLeaves[2]);
-            if (!isFresh3 && l3.length > 0) {
+            let l3 = (isFresh3 ? (r3 === 10) : (r2 + r3 === 10)) ? [] : sanitizeAiPinList(rawLeaves[2]);
+            const expL3 = isFresh3 ? (10 - r3) : (10 - r2 - r3);
+            if (expL3 > 0 && l3.length !== expL3) l3 = [];
+            if (!isFresh3 && l3.length > 0 && leaves[1].length > 0) {
               leaves[1] = [...new Set([...leaves[1], ...l3])].sort((a, b) => a - b);
             }
             rolls.push(r3);
