@@ -1235,6 +1235,14 @@ const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyb8KpDTj6yJ142
 
 const APP_CHANGELOG = [
   {
+    version: 'v2.10',
+    date: '2026-12-09',
+    title: 'ボール詳細動画解析を「球速・回転数・チルト・ローテーション」特化に改善',
+    items: [
+      '「👤 選手」タブのボール詳細解析で、レーンコンディションに左右される記述（何フィートで曲がる・何枚曲がる等）を除外し、球速・回転数(RPM)・スピード/レブ比・アクシスチルト・アクシスローテーション・リリース安定性のみで評価するように改善しました'
+    ]
+  },
+  {
     version: 'v2.9',
     date: '2026-12-09',
     title: 'スコアシートAI読取を高精度化＆1ボタンに統合（2段階自動検算）',
@@ -2618,7 +2626,7 @@ function setVideoAnalysisMode(mode) {
   if (bBall) bBall.classList.toggle('active', videoAnalysisMode === 'ball');
   if (desc) {
     desc.textContent = (videoAnalysisMode === 'ball')
-      ? 'ボールを中心に撮影した投球動画から10コマ（経過秒数付き）を高密度抽出し、推定球速(km/h)・推定回転数(RPM)・アクシスチルト・アクシスローテーション・曲がり幅・おすすめレイアウトまで詳細解析します。'
+      ? 'ボールを中心に撮影した動画から10コマ（経過秒数付き）を抽出し、レーンコンディションに左右されない純粋な球質（推定球速・推定回転数RPM・アクシスチルト・アクシスローテーション・PAP傾向・リリース安定性）のみを詳細解析します。'
       : '投球動画を選ぶと、自動で6コマの連続分解写真を抽出してAIが投球タイプ・フォーム詳細・アドバイスを判定し、プレイヤー情報へ保存します。';
   }
   if (lbl) {
@@ -2939,7 +2947,9 @@ function buildFormAnalysisBodyHtml(item, isCompact) {
         '</div>' +
         '<div class="form-check-grid">' +
           [
+            ['スピード／レブ比', bm.speedRevBalance],
             ['PAP・トラック傾向', bm.papTendency],
+            ['リリース・着床の安定性', bm.releaseStability],
             ['スキッド / フック / ロール', bm.skidHookRoll],
             ['曲がり幅（枚数目安）', bm.hookBoards],
             ['ポケット入射角・ピン飛び', bm.entryAngle]
@@ -2952,7 +2962,7 @@ function buildFormAnalysisBodyHtml(item, isCompact) {
 
   const checks = details.checks || {};
   const checkLabels = isBallMode
-    ? [['リリース・着床', checks.approach], ['スキッド区間', checks.timing], ['フック開始位置', checks.swing], ['回転軸の安定性', checks.release], ['バックエンド・ロール', checks.finish]]
+    ? [['リリース・着床', checks.approach], ['スピード／レブ比', checks.timing], ['アクシスチルト', checks.swing], ['ローテーション', checks.release], ['回転の純度・再現性', checks.finish]]
     : [['アプローチ', checks.approach], ['タイミング', checks.timing], ['スイング軌道', checks.swing], ['リリース', checks.release], ['フィニッシュ', checks.finish]];
   const checkRows = checkLabels.filter(r => r[1]).map(r =>
     '<div class="form-check-row"><div class="form-check-lbl">▸ ' + r[0] + '</div><div>' + escapeHtmlBasic(r[1]) + '</div></div>'
